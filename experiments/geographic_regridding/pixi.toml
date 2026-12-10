@@ -1,0 +1,17 @@
+[workspace]
+name = "terraroute-geographic-regridding"
+channels = ["conda-forge"]
+platforms = ["osx-arm64", "linux-64"]
+
+[dependencies]
+python = "3.12.*"
+xesmf = ">=0.8,<1"
+esmpy = ">=8.6,<9"
+pyresample = ">=1.30,<2"
+numpy = ">=1.26,<3"
+ruff = ">=0.13,<1"
+
+[tasks]
+smoke = "python smoke.py"
+lint = "ruff check smoke.py cases.py operators.py"
+examples = "python -m doctest cases.py operators.py smoke.py"

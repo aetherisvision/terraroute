@@ -1,0 +1,16 @@
+{
+  "sweep_id": "estates-imerg-northern-california",
+  "created_at": "2026-11-14T05:27:51.552272Z",
+  "engine_version": "xesmf 0.9.2; esmpy 8.9.1; pyresample 1.35.0",
+  "schema_version": "0.7",
+  "platform": "linux/x86_64",
+  "provenance": {
+    "generator": "terra_downscale.study.estates.imerg_harmony",
+    "seed": 0,
+    "suite_digest": "a14f3ea5bd10a7bf5ad84690158ae11bc6328d32325da9d5d176fdab63a36aef"
+  },
+  "n_configs": 1917,
+  "n_methods": 3,
+  "n_label_rows": 5751,
+  "notes": ""
+}

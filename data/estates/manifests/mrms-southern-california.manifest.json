@@ -1,0 +1,16 @@
+{
+  "sweep_id": "estates-mrms-southern-california",
+  "created_at": "2026-11-13T16:48:05.515749Z",
+  "engine_version": "xesmf 0.9.2; esmpy 8.9.1; pyresample 1.35.0",
+  "schema_version": "0.7",
+  "platform": "linux/x86_64",
+  "provenance": {
+    "generator": "terra_downscale.study.estates.mrms_scaleup",
+    "seed": 0,
+    "suite_digest": "ec270c9015b3d88cff68abfcfd1b058fdecb7163453233c203558573235213f7"
+  },
+  "n_configs": 1620,
+  "n_methods": 3,
+  "n_label_rows": 4860,
+  "notes": ""
+}

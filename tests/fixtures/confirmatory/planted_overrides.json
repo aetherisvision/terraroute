@@ -1,0 +1,13 @@
+{
+  "comment": "Synthetic. Applied over the planted preregistration of test_study_preregistration to make it name one development estate, mrms, whose only export is the committed course sample copied as the region named by the test.",
+  "tolerances": [
+    {"estate": "mrms", "outcome": "rmse", "levels": [0.5, 5.0]}
+  ],
+  "scores_estate": "mrms",
+  "baselines": {"mrms": "fixed_bilinear"},
+  "h1_rungs": {"mrms": "rung 3"},
+  "rung_estates": ["mrms"],
+  "upper_quantile_estates": ["mrms"],
+  "cost_order": ["nearest", "bilinear", "conservative"],
+  "margin_grid": [-1.0, 0.0, 1.0]
+}

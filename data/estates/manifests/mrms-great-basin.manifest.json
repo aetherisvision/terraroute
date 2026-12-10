@@ -1,0 +1,16 @@
+{
+  "sweep_id": "estates-mrms-great-basin",
+  "created_at": "2026-11-13T17:05:00.681852Z",
+  "engine_version": "xesmf 0.9.2; esmpy 8.9.1; pyresample 1.35.0",
+  "schema_version": "0.7",
+  "platform": "linux/x86_64",
+  "provenance": {
+    "generator": "terra_downscale.study.estates.mrms_scaleup",
+    "seed": 0,
+    "suite_digest": "8f8fa402dad3393bba3f14611f4ddc29ea28249c3caf0026aae8ce19a8cb16ea"
+  },
+  "n_configs": 2440,
+  "n_methods": 3,
+  "n_label_rows": 7320,
+  "notes": ""
+}

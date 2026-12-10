@@ -1,0 +1,20 @@
+{
+  "sweep_id": "estates-mrms",
+  "created_at": "2026-11-29T18:09:27.571477Z",
+  "engine_version": "xesmf 0.9.2; esmpy 8.9.1; pyresample 1.35.0",
+  "schema_version": "0.7",
+  "platform": "linux/x86_64",
+  "provenance": {
+    "generator": "terra_downscale.study.estates.mrms_scaleup",
+    "seed": 0,
+    "suite_digest": "8681881dcd197cfd4713dc588d028b68b0b88a243d4e8cee1bf2a891b625d6fa"
+  },
+  "n_configs": 696,
+  "n_methods": 3,
+  "n_label_rows": 2088,
+  "notes": "",
+  "confirmatory": {
+    "preregistration_sha256": "d8d6e088b46587cbe1a4e0c6e71eb9dbbacf6ab6f66467cdb126ac2030b2a6d5",
+    "tier_a_held_out_parameters": []
+  }
+}

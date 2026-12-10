@@ -1,0 +1,16 @@
+{
+  "sweep_id": "estates-mrms-ohio-valley",
+  "created_at": "2026-11-13T17:54:08.012359Z",
+  "engine_version": "xesmf 0.9.2; esmpy 8.9.1; pyresample 1.35.0",
+  "schema_version": "0.7",
+  "platform": "linux/x86_64",
+  "provenance": {
+    "generator": "terra_downscale.study.estates.mrms_scaleup",
+    "seed": 0,
+    "suite_digest": "356b33dacb71a18a6fc37c6df19487c98fff8beafd7d3f2931281f4a18c020fc"
+  },
+  "n_configs": 5128,
+  "n_methods": 3,
+  "n_label_rows": 15384,
+  "notes": ""
+}

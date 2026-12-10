@@ -1,0 +1,16 @@
+{
+  "sweep_id": "estates-mrms-kansas",
+  "created_at": "2026-11-13T17:08:24.211080Z",
+  "engine_version": "xesmf 0.9.2; esmpy 8.9.1; pyresample 1.35.0",
+  "schema_version": "0.7",
+  "platform": "linux/x86_64",
+  "provenance": {
+    "generator": "terra_downscale.study.estates.mrms_scaleup",
+    "seed": 0,
+    "suite_digest": "2c24f452a036b9f942e18d6c8fd776c8ccb20378bbd69a17835ce41f0f85f8de"
+  },
+  "n_configs": 2744,
+  "n_methods": 3,
+  "n_label_rows": 8232,
+  "notes": ""
+}

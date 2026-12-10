@@ -1,0 +1,32 @@
+# Pixi manifest for TerraRoute. The regridding engines of the redesigned study (ESMF through
+# esmpy, xESMF, Pyresample) ship on conda-forge and not on PyPI, so the package's test and CI
+# environment is built here: conda-forge for Python, the engines and h5py (which must link the
+# HDF5 that esmf brings in), PyPI for the package and the rest of its dependencies, CPU-only
+# torch from the PyTorch index as uv.lock does. `uv.lock` stays as the engine-free environment
+# the course notebooks were exported from; the engine tests skip there.
+[workspace]
+name = "terraroute"
+channels = ["conda-forge"]
+platforms = ["linux-64", "osx-arm64"]
+
+[dependencies]
+python = "3.12.*"
+xesmf = ">=0.9,<0.10"
+esmpy = ">=8.9,<9"
+pyresample = ">=1.35,<2"
+h5py = ">=3.11"
+numpy = ">=2.2,<3"
+pytest = ">=8,<9"
+pytest-xdist = ">=3.6,<4"
+ruff = ">=0.13,<1"
+
+[pypi-dependencies]
+terraroute = { path = ".", editable = true }
+torch = { version = ">=2.4", index = "https://download.pytorch.org/whl/cpu" }
+
+[tasks]
+lint = { cmd = "ruff check .", env = { PYTHONNOUSERSITE = "1" } }
+test = { cmd = "pytest -q", env = { PYTHONNOUSERSITE = "1" } }
+# One BLAS thread per worker; the suite's wall time is set by thread scheduling, not by work.
+test-fast = { cmd = "pytest -q -n 8", env = { PYTHONNOUSERSITE = "1", OMP_NUM_THREADS = "1", OPENBLAS_NUM_THREADS = "1", MKL_NUM_THREADS = "1", TERRAROUTE_MAX_FIT_THREADS = "1" } }
+versions = { cmd = "python -c 'import sys, esmpy, pyresample, xesmf; print(\"xesmf\", xesmf.__version__, \"esmpy\", esmpy.__version__, \"pyresample\", pyresample.__version__, \"python\", sys.version.split()[0])'", env = { PYTHONNOUSERSITE = "1" } }

@@ -1,0 +1,47 @@
+{
+  "external_tests": [],
+  "notes": [
+    "Every Tier A draw states all five parameters; a draw that omits one is refused (HoldoutGuard.check_tier_a). The September 2026 generator's four families and the worked examples' spectral slope sweep from 1 to 5 are development data and are not drawn for the redesigned study.",
+    "Each held-out range starts where its development range ends, so the confirmatory run tests extrapolation in parameter space by a stated margin, as the training data plan (7.5) and the publication plan (4.1) ask.",
+    "Edge-to-edge separation of each held-out window from its nearest window on the training side, among the 16 proposed training windows and the 8 September windows (Fable review of the Phase 0 proposal, 2026-11-08, revised 2026-11-10): lower-michigan-thumb 105 km from michigan, interior-maine 182 km from northeast-coast (September), south-florida 189 km from central-florida, tennessee 218 km from southeast (September), minnesota 329 km from nebraska, northern-rockies 342 km from montana-plains, new-mexico 350 km from west-texas, south-texas 420 km from west-texas. Three held-out windows lie within 200 km of such a window. The held-out regions are unseen ground, not unseen weather."
+  ],
+  "prepared": "2026-11-10",
+  "previous_sha256": "d6068bcd1a6545473444337240b0f6f327d6ce6bc19ac467aeb1d74fe7c758ce",
+  "region_rule": "",
+  "regions": [],
+  "schema_version": "terraroute-holdout/1",
+  "sequence": 2,
+  "tier_a_ranges": [
+    {
+      "high_inclusive": 6.0,
+      "low_exclusive": 5.0,
+      "note": "development draws 1 to 5, the range the worked examples swept; smoother fields than any seen in training",
+      "parameter": "spectral_slope_beta"
+    },
+    {
+      "high_inclusive": 4.0,
+      "low_exclusive": 2.0,
+      "note": "development draws 0.5 to 2; the meridional to zonal scale ratio of the modes",
+      "parameter": "anisotropy"
+    },
+    {
+      "high_inclusive": 0.3,
+      "low_exclusive": 0.1,
+      "note": "development draws 0.3 to 1, the share of the domain above zero (1 is a field with no zeros); drier fields than any in training",
+      "parameter": "wet_fraction"
+    },
+    {
+      "high_inclusive": 65.0,
+      "low_exclusive": 50.0,
+      "note": "development draws 25 to 50, the band of the MRMS windows; the conservative operator's great-circle leak grows poleward",
+      "parameter": "latitude_center_deg"
+    },
+    {
+      "high_inclusive": 1.0,
+      "low_exclusive": 0.25,
+      "note": "development draws 0.01 to 0.25, the MRMS and IMERG lattices and coarser; the sagitta bound grows with cell size",
+      "parameter": "source_cell_deg"
+    }
+  ],
+  "years": []
+}

@@ -1,0 +1,16 @@
+{
+  "sweep_id": "estates-mrms-mid-atlantic",
+  "created_at": "2026-11-13T17:35:25.651095Z",
+  "engine_version": "xesmf 0.9.2; esmpy 8.9.1; pyresample 1.35.0",
+  "schema_version": "0.7",
+  "platform": "linux/x86_64",
+  "provenance": {
+    "generator": "terra_downscale.study.estates.mrms_scaleup",
+    "seed": 0,
+    "suite_digest": "a4ed7c669ebf525e5d600875d77a7deae8fd1c47a686075241bd5294208fbf3b"
+  },
+  "n_configs": 4072,
+  "n_methods": 3,
+  "n_label_rows": 12216,
+  "notes": ""
+}

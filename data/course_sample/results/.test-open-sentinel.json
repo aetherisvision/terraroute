@@ -1,0 +1,20 @@
+{
+  "first_pass": {
+    "run_date": "2026-09-03",
+    "out_dir": "runs/test-open-2026-09-03"
+  },
+  "second_look_count": 1,
+  "second_looks": [
+    {
+      "run_date": "2026-09-03",
+      "out_dir": "runs/test-open-2026-09-03-second-look"
+    }
+  ],
+  "corrected_passes": 1,
+  "corrected_pass_log": [
+    {
+      "run_date": "2026-09-03",
+      "out_dir": "runs/test-open-2026-09-03-corrected"
+    }
+  ]
+}

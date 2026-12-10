@@ -1,0 +1,16 @@
+{
+  "sweep_id": "estates-imerg-west-texas",
+  "created_at": "2026-11-13T18:14:27.937657Z",
+  "engine_version": "xesmf 0.9.2; esmpy 8.9.1; pyresample 1.35.0",
+  "schema_version": "0.7",
+  "platform": "linux/x86_64",
+  "provenance": {
+    "generator": "terra_downscale.study.estates.imerg_harmony",
+    "seed": 0,
+    "suite_digest": "569db5acf60c14590b1683fd86c1023c2a0d1fdea238d38ef6f7ab7702dfd896"
+  },
+  "n_configs": 1917,
+  "n_methods": 3,
+  "n_label_rows": 5751,
+  "notes": ""
+}

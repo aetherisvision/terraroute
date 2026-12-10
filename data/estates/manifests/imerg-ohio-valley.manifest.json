@@ -1,0 +1,16 @@
+{
+  "sweep_id": "estates-imerg-ohio-valley",
+  "created_at": "2026-11-14T05:28:04.421177Z",
+  "engine_version": "xesmf 0.9.2; esmpy 8.9.1; pyresample 1.35.0",
+  "schema_version": "0.7",
+  "platform": "linux/x86_64",
+  "provenance": {
+    "generator": "terra_downscale.study.estates.imerg_harmony",
+    "seed": 0,
+    "suite_digest": "66c9f33c2e42d976ae46f8133bffdf636cca22f51e09da54acbae7f32c903def"
+  },
+  "n_configs": 1917,
+  "n_methods": 3,
+  "n_label_rows": 5751,
+  "notes": ""
+}

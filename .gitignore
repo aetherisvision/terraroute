@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Project artifacts
+runs/
+artifacts/
+*.ckpt
+*.pt
+*.pkl
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/
+.pixi/
+
+# Keep exported notebook PDFs if a global gitignore excludes *.pdf
+!notebooks/pdf/*.pdf

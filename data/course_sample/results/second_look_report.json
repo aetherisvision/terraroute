@@ -1,0 +1,975 @@
+{
+  "second_look": true,
+  "disclosure": "SECOND LOOK -- disclosed second pass over the frozen test split.\n\nDate: 2026-09-03\n\nReason: the one-time test open run on 2026-09-03 (runs/test-open-2026-09-03/test_open_report.json, left unmodified; see docs/VERIFICATION_MAP.md section 12) did not produce two statistics the proposal names -- the Tier A whole-family holdout (H3) and the Tier B H1 statistic (test-set MAE skill of predicted rmse against the strongest baseline) -- because its script did not compute them. This run computes only those two statistics, over the same frozen test rows already opened on 2026-09-03: a second look at test labels for those two statistics specifically, not a first one.\n\nNo threshold, budget, or model configuration was changed from the first pass -- FROZEN (terra_downscale.terraroute.frozen) is read as-is, unmodified, and this run does not recompute or alter the first pass's own test_open_report.json in any way.",
+  "tier_a_h3_family_holdout": {
+    "note": "whole-family holdout: for each source_family F, TerraRouteModel is refit with F removed from both the reduced-train and calibration frames (never seen by the conformal radius or the applicability envelope), then scored only on F's own frozen test rows",
+    "h1_min_relative_mae_improvement": 0.1,
+    "h2_group_coverage": [
+      0.8,
+      0.975
+    ],
+    "families": {
+      "analytic_affine": {
+        "n_train_events": 840,
+        "n_calibration_events": 369,
+        "n_test_events": 126,
+        "h1_outcome_prediction": {
+          "baseline": "training-only per-method mean, and a hierarchical shrinkage lookup keyed on method x source_family x n_source x resolution_band with fallback to coarser keys (see lookup_baseline_predictions)",
+          "h1_comparator": "strongest registered baseline",
+          "event_block_bootstrap": true,
+          "outcomes": {
+            "accuracy_error": {
+              "model_mae": 0.02421399454810647,
+              "training_mean_baseline_mae": 0.028881434540638004,
+              "mae_skill_score": 0.16160693077638344,
+              "mean_absolute_error_improvement": 0.004667439992531535,
+              "improvement_interval": {
+                "lower": 0.0020262118207771854,
+                "upper": 0.007276988891792312,
+                "confidence_level": 0.95
+              },
+              "lookup_baseline_mae": 0.028881434540638004,
+              "strongest_baseline": "lookup",
+              "strongest_baseline_mae": 0.028881434540638004,
+              "mae_skill_vs_strongest": 0.16160693077638344,
+              "improvement_interval_vs_strongest": {
+                "lower": 0.0017264654886862325,
+                "upper": 0.007228612660176532,
+                "confidence_level": 0.95
+              },
+              "by_family": {
+                "analytic_affine": {
+                  "model_mae": 0.02421399454810647,
+                  "strongest_baseline_mae": 0.028881434540638004,
+                  "skill": 0.16160693077638344,
+                  "n_events": 126
+                }
+              }
+            },
+            "abs_bias": {
+              "model_mae": 0.00037696715046170963,
+              "training_mean_baseline_mae": 0.0009746418968412718,
+              "mae_skill_score": 0.6132249683874387,
+              "mean_absolute_error_improvement": 0.0005976747463795622,
+              "improvement_interval": {
+                "lower": 0.0004945290938174072,
+                "upper": 0.0006993733491672849,
+                "confidence_level": 0.95
+              },
+              "lookup_baseline_mae": 0.0009746418968412718,
+              "strongest_baseline": "lookup",
+              "strongest_baseline_mae": 0.0009746418968412718,
+              "mae_skill_vs_strongest": 0.6132249683874387,
+              "improvement_interval_vs_strongest": {
+                "lower": 0.0004948026269209555,
+                "upper": 0.0007009732066646299,
+                "confidence_level": 0.95
+              },
+              "by_family": {
+                "analytic_affine": {
+                  "model_mae": 0.00037696715046170963,
+                  "strongest_baseline_mae": 0.0009746418968412718,
+                  "skill": 0.6132249683874387,
+                  "n_events": 126
+                }
+              }
+            },
+            "conservation_defect_rel": {
+              "model_mae": 0.00043168984528091825,
+              "training_mean_baseline_mae": 0.003260903701910103,
+              "mae_skill_score": 0.8676164999818755,
+              "mean_absolute_error_improvement": 0.002829213856629185,
+              "improvement_interval": {
+                "lower": 0.0026890727842924116,
+                "upper": 0.002942301563511244,
+                "confidence_level": 0.95
+              },
+              "lookup_baseline_mae": 0.003260903701910103,
+              "strongest_baseline": "lookup",
+              "strongest_baseline_mae": 0.003260903701910103,
+              "mae_skill_vs_strongest": 0.8676164999818755,
+              "improvement_interval_vs_strongest": {
+                "lower": 0.0026962950641074494,
+                "upper": 0.0029336768095354565,
+                "confidence_level": 0.95
+              },
+              "by_family": {
+                "analytic_affine": {
+                  "model_mae": 0.00043168984528091825,
+                  "strongest_baseline_mae": 0.003260903701910103,
+                  "skill": 0.8676164999818755,
+                  "n_events": 126
+                }
+              }
+            },
+            "spectrum_deviation": {
+              "model_mae": 0.05099497614902601,
+              "training_mean_baseline_mae": 0.08131026389135343,
+              "mae_skill_score": 0.3728346987390747,
+              "mean_absolute_error_improvement": 0.030315287742327418,
+              "improvement_interval": {
+                "lower": 0.024151107347899617,
+                "upper": 0.036639713611387806,
+                "confidence_level": 0.95
+              },
+              "lookup_baseline_mae": 0.08131026389135343,
+              "strongest_baseline": "lookup",
+              "strongest_baseline_mae": 0.08131026389135343,
+              "mae_skill_vs_strongest": 0.3728346987390747,
+              "improvement_interval_vs_strongest": {
+                "lower": 0.02422098710918748,
+                "upper": 0.0367940108304067,
+                "confidence_level": 0.95
+              },
+              "by_family": {
+                "analytic_affine": {
+                  "model_mae": 0.05099497614902601,
+                  "strongest_baseline_mae": 0.08131026389135343,
+                  "skill": 0.3728346987390747,
+                  "n_events": 126
+                }
+              }
+            },
+            "cold_latency_s": {
+              "model_mae": 3.1014742046556665e-06,
+              "training_mean_baseline_mae": 3.3183453197272005e-05,
+              "mae_skill_score": 0.9065355197900068,
+              "mean_absolute_error_improvement": 3.008197899261634e-05,
+              "improvement_interval": {
+                "lower": 2.5364126763587833e-05,
+                "upper": 3.516657775615785e-05,
+                "confidence_level": 0.95
+              },
+              "lookup_baseline_mae": 3.3183453197272005e-05,
+              "strongest_baseline": "lookup",
+              "strongest_baseline_mae": 3.3183453197272005e-05,
+              "mae_skill_vs_strongest": 0.9065355197900068,
+              "improvement_interval_vs_strongest": {
+                "lower": 2.558567369907098e-05,
+                "upper": 3.5310750140614934e-05,
+                "confidence_level": 0.95
+              },
+              "by_family": {
+                "analytic_affine": {
+                  "model_mae": 3.1014742046556665e-06,
+                  "strongest_baseline_mae": 3.3183453197272005e-05,
+                  "skill": 0.9065355197900068,
+                  "n_events": 126
+                }
+              }
+            },
+            "peak_mem_mb": {
+              "model_mae": 3.5366635016181226e-05,
+              "training_mean_baseline_mae": 0.03196232536932959,
+              "mae_skill_score": 0.998893489925795,
+              "mean_absolute_error_improvement": 0.03192695873431341,
+              "improvement_interval": {
+                "lower": 0.02646599564155711,
+                "upper": 0.03793555239746834,
+                "confidence_level": 0.95
+              },
+              "lookup_baseline_mae": 0.03196232536932959,
+              "strongest_baseline": "lookup",
+              "strongest_baseline_mae": 0.03196232536932959,
+              "mae_skill_vs_strongest": 0.998893489925795,
+              "improvement_interval_vs_strongest": {
+                "lower": 0.026059711893040266,
+                "upper": 0.0384803960624333,
+                "confidence_level": 0.95
+              },
+              "by_family": {
+                "analytic_affine": {
+                  "model_mae": 3.5366635016181226e-05,
+                  "strongest_baseline_mae": 0.03196232536932959,
+                  "skill": 0.998893489925795,
+                  "n_events": 126
+                }
+              }
+            }
+          },
+          "accuracy_interval_mean_width": 0.03921942312030942
+        },
+        "h2": {
+          "overall_interval_coverage": 0.41798941798941797,
+          "by_family_interval_coverage": {
+            "analytic_affine": 0.41798941798941797
+          },
+          "ece_joint_pass_probability": 0.6143521542843441,
+          "target_overall_coverage_band": [
+            0.85,
+            0.95
+          ],
+          "target_group_coverage_band": [
+            0.8,
+            0.975
+          ],
+          "target_ece_max": 0.05
+        },
+        "applicability_low_fraction": 1.0,
+        "applicability_counts": {
+          "low": 126
+        },
+        "h3_pass": false,
+        "h3_conditions": {
+          "skill_vs_strongest": 0.16160693077638344,
+          "skill_meets_min": true,
+          "interval_excludes_zero": true,
+          "improvement_interval_vs_strongest": {
+            "lower": 0.0017264654886862325,
+            "upper": 0.007228612660176532,
+            "confidence_level": 0.95
+          },
+          "coverage": 0.41798941798941797,
+          "coverage_within_band": false,
+          "coverage_band": [
+            0.8,
+            0.975
+          ]
+        }
+      },
+      "analytic_front": {
+        "n_train_events": 816,
+        "n_calibration_events": 412,
+        "n_test_events": 139,
+        "h1_outcome_prediction": {
+          "baseline": "training-only per-method mean, and a hierarchical shrinkage lookup keyed on method x source_family x n_source x resolution_band with fallback to coarser keys (see lookup_baseline_predictions)",
+          "h1_comparator": "strongest registered baseline",
+          "event_block_bootstrap": true,
+          "outcomes": {
+            "accuracy_error": {
+              "model_mae": 0.007216262882790021,
+              "training_mean_baseline_mae": 0.016827827278754974,
+              "mae_skill_score": 0.5711708491386462,
+              "mean_absolute_error_improvement": 0.009611564395964953,
+              "improvement_interval": {
+                "lower": 0.008235257047753292,
+                "upper": 0.010995135961789016,
+                "confidence_level": 0.95
+              },
+              "lookup_baseline_mae": 0.016827827278754974,
+              "strongest_baseline": "lookup",
+              "strongest_baseline_mae": 0.016827827278754974,
+              "mae_skill_vs_strongest": 0.5711708491386462,
+              "improvement_interval_vs_strongest": {
+                "lower": 0.008277945066923429,
+                "upper": 0.010994186171605106,
+                "confidence_level": 0.95
+              },
+              "by_family": {
+                "analytic_front": {
+                  "model_mae": 0.007216262882790021,
+                  "strongest_baseline_mae": 0.016827827278754974,
+                  "skill": 0.5711708491386462,
+                  "n_events": 139
+                }
+              }
+            },
+            "abs_bias": {
+              "model_mae": 0.0014202359589076939,
+              "training_mean_baseline_mae": 0.0015547795356682479,
+              "mae_skill_score": 0.08653546928936573,
+              "mean_absolute_error_improvement": 0.00013454357676055402,
+              "improvement_interval": {
+                "lower": 7.109198966180712e-05,
+                "upper": 0.0001944661309811966,
+                "confidence_level": 0.95
+              },
+              "lookup_baseline_mae": 0.0015547795356682479,
+              "strongest_baseline": "lookup",
+              "strongest_baseline_mae": 0.0015547795356682479,
+              "mae_skill_vs_strongest": 0.08653546928936573,
+              "improvement_interval_vs_strongest": {
+                "lower": 7.533783193720124e-05,
+                "upper": 0.00019558209383809316,
+                "confidence_level": 0.95
+              },
+              "by_family": {
+                "analytic_front": {
+                  "model_mae": 0.0014202359589076939,
+                  "strongest_baseline_mae": 0.0015547795356682479,
+                  "skill": 0.08653546928936573,
+                  "n_events": 139
+                }
+              }
+            },
+            "conservation_defect_rel": {
+              "model_mae": 0.002676410674904096,
+              "training_mean_baseline_mae": 0.0021997006171239923,
+              "mae_skill_score": -0.21671588127450736,
+              "mean_absolute_error_improvement": -0.0004767100577801036,
+              "improvement_interval": {
+                "lower": -0.0009799167053477446,
+                "upper": 1.7025968024973704e-05,
+                "confidence_level": 0.95
+              },
+              "lookup_baseline_mae": 0.0021997006171239923,
+              "strongest_baseline": "lookup",
+              "strongest_baseline_mae": 0.0021997006171239923,
+              "mae_skill_vs_strongest": -0.21671588127450736,
+              "improvement_interval_vs_strongest": {
+                "lower": -0.0010097537959666957,
+                "upper": 2.1686225804203364e-05,
+                "confidence_level": 0.95
+              },
+              "by_family": {
+                "analytic_front": {
+                  "model_mae": 0.002676410674904096,
+                  "strongest_baseline_mae": 0.0021997006171239923,
+                  "skill": -0.21671588127450736,
+                  "n_events": 139
+                }
+              }
+            },
+            "spectrum_deviation": {
+              "model_mae": 0.036180286486171456,
+              "training_mean_baseline_mae": 0.045899654376642965,
+              "mae_skill_score": 0.21175252891266694,
+              "mean_absolute_error_improvement": 0.009719367890471509,
+              "improvement_interval": {
+                "lower": 0.004299315197924661,
+                "upper": 0.014891126701344303,
+                "confidence_level": 0.95
+              },
+              "lookup_baseline_mae": 0.045899654376642965,
+              "strongest_baseline": "lookup",
+              "strongest_baseline_mae": 0.045899654376642965,
+              "mae_skill_vs_strongest": 0.21175252891266694,
+              "improvement_interval_vs_strongest": {
+                "lower": 0.0041221716791891546,
+                "upper": 0.01501333161185073,
+                "confidence_level": 0.95
+              },
+              "by_family": {
+                "analytic_front": {
+                  "model_mae": 0.036180286486171456,
+                  "strongest_baseline_mae": 0.045899654376642965,
+                  "skill": 0.21175252891266694,
+                  "n_events": 139
+                }
+              }
+            },
+            "cold_latency_s": {
+              "model_mae": 3.2558842652251604e-06,
+              "training_mean_baseline_mae": 3.050277416440058e-05,
+              "mae_skill_score": 0.89325940494209,
+              "mean_absolute_error_improvement": 2.7246889899175423e-05,
+              "improvement_interval": {
+                "lower": 2.3256592974699632e-05,
+                "upper": 3.1328916757137694e-05,
+                "confidence_level": 0.95
+              },
+              "lookup_baseline_mae": 3.050277416440058e-05,
+              "strongest_baseline": "lookup",
+              "strongest_baseline_mae": 3.050277416440058e-05,
+              "mae_skill_vs_strongest": 0.89325940494209,
+              "improvement_interval_vs_strongest": {
+                "lower": 2.372510196997858e-05,
+                "upper": 3.124598863793794e-05,
+                "confidence_level": 0.95
+              },
+              "by_family": {
+                "analytic_front": {
+                  "model_mae": 3.2558842652251604e-06,
+                  "strongest_baseline_mae": 3.050277416440058e-05,
+                  "skill": 0.89325940494209,
+                  "n_events": 139
+                }
+              }
+            },
+            "peak_mem_mb": {
+              "model_mae": 3.7455922124011534e-05,
+              "training_mean_baseline_mae": 0.02920765721389312,
+              "mae_skill_score": 0.9987175992292119,
+              "mean_absolute_error_improvement": 0.02917020129176911,
+              "improvement_interval": {
+                "lower": 0.025114227832996133,
+                "upper": 0.03366394729168981,
+                "confidence_level": 0.95
+              },
+              "lookup_baseline_mae": 0.02920765721389312,
+              "strongest_baseline": "lookup",
+              "strongest_baseline_mae": 0.02920765721389312,
+              "mae_skill_vs_strongest": 0.9987175992292119,
+              "improvement_interval_vs_strongest": {
+                "lower": 0.024797863833922632,
+                "upper": 0.033754927136220025,
+                "confidence_level": 0.95
+              },
+              "by_family": {
+                "analytic_front": {
+                  "model_mae": 3.7455922124011534e-05,
+                  "strongest_baseline_mae": 0.02920765721389312,
+                  "skill": 0.9987175992292119,
+                  "n_events": 139
+                }
+              }
+            }
+          },
+          "accuracy_interval_mean_width": 0.03564315597582407
+        },
+        "h2": {
+          "overall_interval_coverage": 0.9424460431654677,
+          "by_family_interval_coverage": {
+            "analytic_front": 0.9424460431654677
+          },
+          "ece_joint_pass_probability": 0.20314654269169097,
+          "target_overall_coverage_band": [
+            0.85,
+            0.95
+          ],
+          "target_group_coverage_band": [
+            0.8,
+            0.975
+          ],
+          "target_ece_max": 0.05
+        },
+        "applicability_low_fraction": 1.0,
+        "applicability_counts": {
+          "low": 139
+        },
+        "h3_pass": true,
+        "h3_conditions": {
+          "skill_vs_strongest": 0.5711708491386462,
+          "skill_meets_min": true,
+          "interval_excludes_zero": true,
+          "improvement_interval_vs_strongest": {
+            "lower": 0.008277945066923429,
+            "upper": 0.010994186171605106,
+            "confidence_level": 0.95
+          },
+          "coverage": 0.9424460431654677,
+          "coverage_within_band": true,
+          "coverage_band": [
+            0.8,
+            0.975
+          ]
+        }
+      },
+      "analytic_pulse": {
+        "n_train_events": 875,
+        "n_calibration_events": 354,
+        "n_test_events": 122,
+        "h1_outcome_prediction": {
+          "baseline": "training-only per-method mean, and a hierarchical shrinkage lookup keyed on method x source_family x n_source x resolution_band with fallback to coarser keys (see lookup_baseline_predictions)",
+          "h1_comparator": "strongest registered baseline",
+          "event_block_bootstrap": true,
+          "outcomes": {
+            "accuracy_error": {
+              "model_mae": 0.006703879691316184,
+              "training_mean_baseline_mae": 0.01809202725569536,
+              "mae_skill_score": 0.6294566884865925,
+              "mean_absolute_error_improvement": 0.011388147564379177,
+              "improvement_interval": {
+                "lower": 0.0098808532578925,
+                "upper": 0.012909281200616686,
+                "confidence_level": 0.95
+              },
+              "lookup_baseline_mae": 0.01809202725569536,
+              "strongest_baseline": "lookup",
+              "strongest_baseline_mae": 0.01809202725569536,
+              "mae_skill_vs_strongest": 0.6294566884865925,
+              "improvement_interval_vs_strongest": {
+                "lower": 0.009804726888867526,
+                "upper": 0.012948027601774676,
+                "confidence_level": 0.95
+              },
+              "by_family": {
+                "analytic_pulse": {
+                  "model_mae": 0.006703879691316184,
+                  "strongest_baseline_mae": 0.01809202725569536,
+                  "skill": 0.6294566884865925,
+                  "n_events": 122
+                }
+              }
+            },
+            "abs_bias": {
+              "model_mae": 0.00118689903050003,
+              "training_mean_baseline_mae": 0.0006547739937589545,
+              "mae_skill_score": -0.8126850513506645,
+              "mean_absolute_error_improvement": -0.0005321250367410755,
+              "improvement_interval": {
+                "lower": -0.0007807773369271175,
+                "upper": -0.00029821420891408464,
+                "confidence_level": 0.95
+              },
+              "lookup_baseline_mae": 0.0006547739937589545,
+              "strongest_baseline": "lookup",
+              "strongest_baseline_mae": 0.0006547739937589545,
+              "mae_skill_vs_strongest": -0.8126850513506645,
+              "improvement_interval_vs_strongest": {
+                "lower": -0.0007747711790800238,
+                "upper": -0.0002928172983701708,
+                "confidence_level": 0.95
+              },
+              "by_family": {
+                "analytic_pulse": {
+                  "model_mae": 0.00118689903050003,
+                  "strongest_baseline_mae": 0.0006547739937589545,
+                  "skill": -0.8126850513506645,
+                  "n_events": 122
+                }
+              }
+            },
+            "conservation_defect_rel": {
+              "model_mae": 0.005077401469924276,
+              "training_mean_baseline_mae": 0.006376104197007273,
+              "mae_skill_score": 0.20368279547447854,
+              "mean_absolute_error_improvement": 0.0012987027270829968,
+              "improvement_interval": {
+                "lower": 0.0009341010589307547,
+                "upper": 0.001686976984777947,
+                "confidence_level": 0.95
+              },
+              "lookup_baseline_mae": 0.006376104197007273,
+              "strongest_baseline": "lookup",
+              "strongest_baseline_mae": 0.006376104197007273,
+              "mae_skill_vs_strongest": 0.20368279547447854,
+              "improvement_interval_vs_strongest": {
+                "lower": 0.0009481370347580796,
+                "upper": 0.001700142717962465,
+                "confidence_level": 0.95
+              },
+              "by_family": {
+                "analytic_pulse": {
+                  "model_mae": 0.005077401469924276,
+                  "strongest_baseline_mae": 0.006376104197007273,
+                  "skill": 0.20368279547447854,
+                  "n_events": 122
+                }
+              }
+            },
+            "spectrum_deviation": {
+              "model_mae": 0.07059179572257182,
+              "training_mean_baseline_mae": 0.0697279348076788,
+              "mae_skill_score": -0.012389021950466317,
+              "mean_absolute_error_improvement": -0.0008638609148930165,
+              "improvement_interval": {
+                "lower": -0.003930139778077679,
+                "upper": 0.0024953649973777883,
+                "confidence_level": 0.95
+              },
+              "lookup_baseline_mae": 0.0697279348076788,
+              "strongest_baseline": "lookup",
+              "strongest_baseline_mae": 0.0697279348076788,
+              "mae_skill_vs_strongest": -0.012389021950466317,
+              "improvement_interval_vs_strongest": {
+                "lower": -0.004249832128107748,
+                "upper": 0.0025120491618542077,
+                "confidence_level": 0.95
+              },
+              "by_family": {
+                "analytic_pulse": {
+                  "model_mae": 0.07059179572257182,
+                  "strongest_baseline_mae": 0.0697279348076788,
+                  "skill": -0.012389021950466317,
+                  "n_events": 122
+                }
+              }
+            },
+            "cold_latency_s": {
+              "model_mae": 3.38298111572314e-06,
+              "training_mean_baseline_mae": 2.8668473212042594e-05,
+              "mae_skill_score": 0.8819964673144132,
+              "mean_absolute_error_improvement": 2.5285492096319456e-05,
+              "improvement_interval": {
+                "lower": 2.1346972658002926e-05,
+                "upper": 2.9332583940800133e-05,
+                "confidence_level": 0.95
+              },
+              "lookup_baseline_mae": 2.8668473212042594e-05,
+              "strongest_baseline": "lookup",
+              "strongest_baseline_mae": 2.8668473212042594e-05,
+              "mae_skill_vs_strongest": 0.8819964673144132,
+              "improvement_interval_vs_strongest": {
+                "lower": 2.153423945367663e-05,
+                "upper": 2.9197580070941762e-05,
+                "confidence_level": 0.95
+              },
+              "by_family": {
+                "analytic_pulse": {
+                  "model_mae": 3.38298111572314e-06,
+                  "strongest_baseline_mae": 2.8668473212042594e-05,
+                  "skill": 0.8819964673144132,
+                  "n_events": 122
+                }
+              }
+            },
+            "peak_mem_mb": {
+              "model_mae": 3.4625460130968356e-05,
+              "training_mean_baseline_mae": 0.027135542858400724,
+              "mae_skill_score": 0.9987239812996684,
+              "mean_absolute_error_improvement": 0.027100917398269756,
+              "improvement_interval": {
+                "lower": 0.02237938076995863,
+                "upper": 0.03237115049623555,
+                "confidence_level": 0.95
+              },
+              "lookup_baseline_mae": 0.027135542858400724,
+              "strongest_baseline": "lookup",
+              "strongest_baseline_mae": 0.027135542858400724,
+              "mae_skill_vs_strongest": 0.9987239812996684,
+              "improvement_interval_vs_strongest": {
+                "lower": 0.022487786658550127,
+                "upper": 0.03217756648844202,
+                "confidence_level": 0.95
+              },
+              "by_family": {
+                "analytic_pulse": {
+                  "model_mae": 3.4625460130968356e-05,
+                  "strongest_baseline_mae": 0.027135542858400724,
+                  "skill": 0.9987239812996684,
+                  "n_events": 122
+                }
+              }
+            }
+          },
+          "accuracy_interval_mean_width": 0.033726783765602515
+        },
+        "h2": {
+          "overall_interval_coverage": 0.9781420765027322,
+          "by_family_interval_coverage": {
+            "analytic_pulse": 0.9781420765027322
+          },
+          "ece_joint_pass_probability": 0.10471745194876442,
+          "target_overall_coverage_band": [
+            0.85,
+            0.95
+          ],
+          "target_group_coverage_band": [
+            0.8,
+            0.975
+          ],
+          "target_ece_max": 0.05
+        },
+        "applicability_low_fraction": 1.0,
+        "applicability_counts": {
+          "low": 122
+        },
+        "h3_pass": false,
+        "h3_conditions": {
+          "skill_vs_strongest": 0.6294566884865925,
+          "skill_meets_min": true,
+          "interval_excludes_zero": true,
+          "improvement_interval_vs_strongest": {
+            "lower": 0.009804726888867526,
+            "upper": 0.012948027601774676,
+            "confidence_level": 0.95
+          },
+          "coverage": 0.9781420765027322,
+          "coverage_within_band": false,
+          "coverage_band": [
+            0.8,
+            0.975
+          ]
+        }
+      },
+      "analytic_wave": {
+        "n_train_events": 844,
+        "n_calibration_events": 365,
+        "n_test_events": 113,
+        "h1_outcome_prediction": {
+          "baseline": "training-only per-method mean, and a hierarchical shrinkage lookup keyed on method x source_family x n_source x resolution_band with fallback to coarser keys (see lookup_baseline_predictions)",
+          "h1_comparator": "strongest registered baseline",
+          "event_block_bootstrap": true,
+          "outcomes": {
+            "accuracy_error": {
+              "model_mae": 0.0504611443036943,
+              "training_mean_baseline_mae": 0.05685800414703763,
+              "mae_skill_score": 0.11250588090993718,
+              "mean_absolute_error_improvement": 0.0063968598433433305,
+              "improvement_interval": {
+                "lower": 0.005108136162461321,
+                "upper": 0.00775178783137353,
+                "confidence_level": 0.95
+              },
+              "lookup_baseline_mae": 0.05685800414703763,
+              "strongest_baseline": "lookup",
+              "strongest_baseline_mae": 0.05685800414703763,
+              "mae_skill_vs_strongest": 0.11250588090993718,
+              "improvement_interval_vs_strongest": {
+                "lower": 0.004994121046776291,
+                "upper": 0.007850694785468118,
+                "confidence_level": 0.95
+              },
+              "by_family": {
+                "analytic_wave": {
+                  "model_mae": 0.0504611443036943,
+                  "strongest_baseline_mae": 0.05685800414703763,
+                  "skill": 0.11250588090993718,
+                  "n_events": 113
+                }
+              }
+            },
+            "abs_bias": {
+              "model_mae": 0.0010934448126425308,
+              "training_mean_baseline_mae": 0.00103492395973373,
+              "mae_skill_score": -0.05654604124138474,
+              "mean_absolute_error_improvement": -5.852085290880072e-05,
+              "improvement_interval": {
+                "lower": -0.00027906619441424817,
+                "upper": 0.00014137664541258354,
+                "confidence_level": 0.95
+              },
+              "lookup_baseline_mae": 0.00103492395973373,
+              "strongest_baseline": "lookup",
+              "strongest_baseline_mae": 0.00103492395973373,
+              "mae_skill_vs_strongest": -0.05654604124138474,
+              "improvement_interval_vs_strongest": {
+                "lower": -0.0002948717300390752,
+                "upper": 0.00012948144983468852,
+                "confidence_level": 0.95
+              },
+              "by_family": {
+                "analytic_wave": {
+                  "model_mae": 0.0010934448126425308,
+                  "strongest_baseline_mae": 0.00103492395973373,
+                  "skill": -0.05654604124138474,
+                  "n_events": 113
+                }
+              }
+            },
+            "conservation_defect_rel": {
+              "model_mae": 0.000783817002119146,
+              "training_mean_baseline_mae": 0.0033654551997296485,
+              "mae_skill_score": 0.7670992612880091,
+              "mean_absolute_error_improvement": 0.0025816381976105024,
+              "improvement_interval": {
+                "lower": 0.0024217513680923172,
+                "upper": 0.0027364712724497393,
+                "confidence_level": 0.95
+              },
+              "lookup_baseline_mae": 0.0033654551997296485,
+              "strongest_baseline": "lookup",
+              "strongest_baseline_mae": 0.0033654551997296485,
+              "mae_skill_vs_strongest": 0.7670992612880091,
+              "improvement_interval_vs_strongest": {
+                "lower": 0.0023969637930960027,
+                "upper": 0.0027336557894021857,
+                "confidence_level": 0.95
+              },
+              "by_family": {
+                "analytic_wave": {
+                  "model_mae": 0.000783817002119146,
+                  "strongest_baseline_mae": 0.0033654551997296485,
+                  "skill": 0.7670992612880091,
+                  "n_events": 113
+                }
+              }
+            },
+            "spectrum_deviation": {
+              "model_mae": 0.09446882455681342,
+              "training_mean_baseline_mae": 0.09187618791812004,
+              "mae_skill_score": -0.028218809437369652,
+              "mean_absolute_error_improvement": -0.0025926366386933852,
+              "improvement_interval": {
+                "lower": -0.004626801941661427,
+                "upper": -0.0004333956334057533,
+                "confidence_level": 0.95
+              },
+              "lookup_baseline_mae": 0.09187618791812004,
+              "strongest_baseline": "lookup",
+              "strongest_baseline_mae": 0.09187618791812004,
+              "mae_skill_vs_strongest": -0.028218809437369652,
+              "improvement_interval_vs_strongest": {
+                "lower": -0.004806791156722709,
+                "upper": -0.0006243764427227516,
+                "confidence_level": 0.95
+              },
+              "by_family": {
+                "analytic_wave": {
+                  "model_mae": 0.09446882455681342,
+                  "strongest_baseline_mae": 0.09187618791812004,
+                  "skill": -0.028218809437369652,
+                  "n_events": 113
+                }
+              }
+            },
+            "cold_latency_s": {
+              "model_mae": 3.12036367516652e-06,
+              "training_mean_baseline_mae": 3.2108141839898284e-05,
+              "mae_skill_score": 0.9028170583422213,
+              "mean_absolute_error_improvement": 2.8987778164731764e-05,
+              "improvement_interval": {
+                "lower": 2.501517861703857e-05,
+                "upper": 3.3966580077054756e-05,
+                "confidence_level": 0.95
+              },
+              "lookup_baseline_mae": 3.2108141839898284e-05,
+              "strongest_baseline": "lookup",
+              "strongest_baseline_mae": 3.2108141839898284e-05,
+              "mae_skill_vs_strongest": 0.9028170583422213,
+              "improvement_interval_vs_strongest": {
+                "lower": 2.4569618600230893e-05,
+                "upper": 3.364597717638471e-05,
+                "confidence_level": 0.95
+              },
+              "by_family": {
+                "analytic_wave": {
+                  "model_mae": 3.12036367516652e-06,
+                  "strongest_baseline_mae": 3.2108141839898284e-05,
+                  "skill": 0.9028170583422213,
+                  "n_events": 113
+                }
+              }
+            },
+            "peak_mem_mb": {
+              "model_mae": 4.213051615886635e-05,
+              "training_mean_baseline_mae": 0.030851674520873895,
+              "mae_skill_score": 0.9986344171973434,
+              "mean_absolute_error_improvement": 0.030809544004715028,
+              "improvement_interval": {
+                "lower": 0.02590401373104351,
+                "upper": 0.03638651588292632,
+                "confidence_level": 0.95
+              },
+              "lookup_baseline_mae": 0.030851674520873895,
+              "strongest_baseline": "lookup",
+              "strongest_baseline_mae": 0.030851674520873895,
+              "mae_skill_vs_strongest": 0.9986344171973434,
+              "improvement_interval_vs_strongest": {
+                "lower": 0.025391300936252456,
+                "upper": 0.03641874402060926,
+                "confidence_level": 0.95
+              },
+              "by_family": {
+                "analytic_wave": {
+                  "model_mae": 4.213051615886635e-05,
+                  "strongest_baseline_mae": 0.030851674520873895,
+                  "skill": 0.9986344171973434,
+                  "n_events": 113
+                }
+              }
+            }
+          },
+          "accuracy_interval_mean_width": 0.02117146472652707
+        },
+        "h2": {
+          "overall_interval_coverage": 0.09144542772861357,
+          "by_family_interval_coverage": {
+            "analytic_wave": 0.09144542772861357
+          },
+          "ece_joint_pass_probability": 0.6823388392707721,
+          "target_overall_coverage_band": [
+            0.85,
+            0.95
+          ],
+          "target_group_coverage_band": [
+            0.8,
+            0.975
+          ],
+          "target_ece_max": 0.05
+        },
+        "applicability_low_fraction": 1.0,
+        "applicability_counts": {
+          "low": 113
+        },
+        "h3_pass": false,
+        "h3_conditions": {
+          "skill_vs_strongest": 0.11250588090993718,
+          "skill_meets_min": true,
+          "interval_excludes_zero": true,
+          "improvement_interval_vs_strongest": {
+            "lower": 0.004994121046776291,
+            "upper": 0.007850694785468118,
+            "confidence_level": 0.95
+          },
+          "coverage": 0.09144542772861357,
+          "coverage_within_band": false,
+          "coverage_band": [
+            0.8,
+            0.975
+          ]
+        }
+      }
+    },
+    "all_pass": false
+  },
+  "tier_b_h1": {
+    "mrms": {
+      "outcome": "rmse",
+      "n_test_configs": 28,
+      "baseline": "training-only per-method mean, and a (method, region) lookup with fallback to (method,) -- region parsed from the split file's family_key (see _tierb_region_by_config)",
+      "h1_min_relative_mae_improvement": 0.1,
+      "training_mean_baseline_mae": 0.1203853952497285,
+      "lookup_baseline_mae": 0.13556877095819897,
+      "strongest_baseline": "training_mean",
+      "strongest_baseline_mae": 0.1203853952497285,
+      "event_block_bootstrap": true,
+      "rungs": {
+        "gam": {
+          "model_mae": 0.02414391426263652,
+          "improvement_interval_vs_strongest": {
+            "lower": 0.0747318707112583,
+            "upper": 0.12341460434094219,
+            "confidence_level": 0.95
+          },
+          "mae_skill_vs_strongest": 0.7994448229160009,
+          "h1_pass": true
+        },
+        "gb": {
+          "model_mae": 0.02159405388868389,
+          "improvement_interval_vs_strongest": {
+            "lower": 0.07448184765583879,
+            "upper": 0.12530891600878255,
+            "confidence_level": 0.95
+          },
+          "mae_skill_vs_strongest": 0.8206256344975319,
+          "h1_pass": true
+        },
+        "cnn": {
+          "model_mae": 0.01695179770471642,
+          "improvement_interval_vs_strongest": {
+            "lower": 0.07914556781664256,
+            "upper": 0.13245340852726153,
+            "confidence_level": 0.95
+          },
+          "mae_skill_vs_strongest": 0.859187257145674,
+          "h1_pass": true
+        }
+      }
+    },
+    "imerg": {
+      "outcome": "rmse",
+      "n_test_configs": 25,
+      "baseline": "training-only per-method mean, and a (method, region) lookup with fallback to (method,) -- region parsed from the split file's family_key (see _tierb_region_by_config)",
+      "h1_min_relative_mae_improvement": 0.1,
+      "training_mean_baseline_mae": 1.0193851546743322,
+      "lookup_baseline_mae": 0.9665980344692908,
+      "strongest_baseline": "lookup",
+      "strongest_baseline_mae": 0.9665980344692908,
+      "event_block_bootstrap": true,
+      "rungs": {
+        "gam": {
+          "model_mae": 0.4760959201189174,
+          "improvement_interval_vs_strongest": {
+            "lower": 0.2777657871523437,
+            "upper": 0.7108066352530453,
+            "confidence_level": 0.95
+          },
+          "mae_skill_vs_strongest": 0.507452008858763,
+          "h1_pass": true
+        },
+        "gb": {
+          "model_mae": 0.4266004569353184,
+          "improvement_interval_vs_strongest": {
+            "lower": 0.27584454241246487,
+            "upper": 0.7614838306348308,
+            "confidence_level": 0.95
+          },
+          "mae_skill_vs_strongest": 0.558657847706526,
+          "h1_pass": true
+        },
+        "cnn": {
+          "model_mae": 0.35045436094544014,
+          "improvement_interval_vs_strongest": {
+            "lower": 0.35900653534416777,
+            "upper": 0.8625181347313987,
+            "confidence_level": 0.95
+          },
+          "mae_skill_vs_strongest": 0.637435264248332,
+          "h1_pass": true
+        }
+      }
+    }
+  }
+}

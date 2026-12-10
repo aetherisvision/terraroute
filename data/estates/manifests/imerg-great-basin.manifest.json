@@ -1,0 +1,16 @@
+{
+  "sweep_id": "estates-imerg-great-basin",
+  "created_at": "2026-11-14T05:27:41.797570Z",
+  "engine_version": "xesmf 0.9.2; esmpy 8.9.1; pyresample 1.35.0",
+  "schema_version": "0.7",
+  "platform": "linux/x86_64",
+  "provenance": {
+    "generator": "terra_downscale.study.estates.imerg_harmony",
+    "seed": 0,
+    "suite_digest": "6ce7da391b43a5b27cd607229fe51f2bc78835b50bf38287afb36d7e7d597400"
+  },
+  "n_configs": 1917,
+  "n_methods": 3,
+  "n_label_rows": 5751,
+  "notes": ""
+}

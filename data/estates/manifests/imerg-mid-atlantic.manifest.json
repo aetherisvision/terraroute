@@ -1,0 +1,16 @@
+{
+  "sweep_id": "estates-imerg-mid-atlantic",
+  "created_at": "2026-11-14T05:27:53.225956Z",
+  "engine_version": "xesmf 0.9.2; esmpy 8.9.1; pyresample 1.35.0",
+  "schema_version": "0.7",
+  "platform": "linux/x86_64",
+  "provenance": {
+    "generator": "terra_downscale.study.estates.imerg_harmony",
+    "seed": 0,
+    "suite_digest": "23fb1057d5451e299619d438617b6dc92a050c15ece23305e2b87018b32f60ec"
+  },
+  "n_configs": 1917,
+  "n_methods": 3,
+  "n_label_rows": 5751,
+  "notes": ""
+}

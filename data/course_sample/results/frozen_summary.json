@@ -1,0 +1,40 @@
+{
+  "h1_min_relative_mae_improvement": 0.1,
+  "h2_overall_coverage": [
+    0.85,
+    0.95
+  ],
+  "h2_group_coverage": [
+    0.8,
+    0.975
+  ],
+  "h2_tier_a_groups": "source_family",
+  "h2_tier_b_groups": "product",
+  "h2_ece_max": 0.05,
+  "applicability_coverage": 0.95,
+  "applicability_k": 5,
+  "tier_a_applicability_fit_split": "calibration",
+  "tier_b_applicability_fit_split": "train",
+  "h4_tested_on": "tier_a_only",
+  "h4_min_common_coverage": 0.8,
+  "h4_probability_threshold": 0.5,
+  "h4_threshold_selection_record": "Recorded 2026-09-02 from terraroute-select-threshold on Tier A validation (1,125 train / 375 validation / 500 calibration, seed 0): no threshold reached the 80% automatic-coverage floor; maximum coverage 0.635 at 0.50 (automatic violation rate 0.139), 0.467 at 0.80 (0.011). Frozen at 0.50 per the pre-fixed rule (max-coverage fallback, flagged). H4's coverage condition is therefore expected to fail on Tier A and will be reported as the full coverage-risk curve. Validation decision-value gate: proceed (rank-reversal 0.488, oracle pass-rate gap 0.040).",
+  "tier_a_budgets": {
+    "accuracy": 0.02,
+    "bias": 0.05,
+    "conservation": 0.01,
+    "spectrum": 0.3,
+    "latency_s": 0.1
+  },
+  "tier_b_budgets": {
+    "mrms": {
+      "accuracy": 0.05,
+      "conservation": 0.01
+    },
+    "imerg": {
+      "accuracy": 0.1,
+      "conservation": 0.01
+    }
+  },
+  "test_open_note": "One recorded prior exposure (docs/ROADMAP.md M4): on 2026-08-28, aggregate regret metrics for the three fixed methods (not per-config rows, not any fitted rung's performance) were briefly computed against the test split during rung 1's build, caught immediately, and discarded before commit. Fable's 2026-08-29 ruling: rung 1 itself carries zero contamination (it has no fittable parameters and was already fully determined by domain physics before the touch), rungs 2-3 never touched test at all, and nothing should be rebuilt -- but the fixed-method baseline numbers on test are formally a second look for those three methods specifically, not a first one, and the eventual test-open report should say so rather than claim a clean single-open for every number in it."
+}

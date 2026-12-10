@@ -1,0 +1,16 @@
+{
+  "sweep_id": "estates-imerg-arkansas",
+  "created_at": "2026-11-13T18:14:40.100943Z",
+  "engine_version": "xesmf 0.9.2; esmpy 8.9.1; pyresample 1.35.0",
+  "schema_version": "0.7",
+  "platform": "linux/x86_64",
+  "provenance": {
+    "generator": "terra_downscale.study.estates.imerg_harmony",
+    "seed": 0,
+    "suite_digest": "70887fba0e55d29b3ccb4c15545e1c96428071506197beec11778499b755cdbb"
+  },
+  "n_configs": 1917,
+  "n_methods": 3,
+  "n_label_rows": 5751,
+  "notes": ""
+}

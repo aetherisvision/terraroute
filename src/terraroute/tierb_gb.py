@@ -1,0 +1,277 @@
+"""M3 rung 3: a gradient-boosted outcome predictor for Tier B.
+
+Rung 2 (``tierb_gam.py``) found real evidence of a routable signal on IMERG
+(the router matched the oracle *more often* than always choosing the single
+best fixed method) but lost on regret anyway, because a pure additive model
+has no interaction term between ``method`` and the geometry features -- each
+candidate method gets its own independent curve, but nothing lets those
+curves *cross differently* depending on, say, gradient sharpness in a way
+that also depends on which method is being scored. Gradient boosting is
+exactly the model class rung 2's own module docstring named as the fix for
+that ceiling: a single ``HistGradientBoostingRegressor`` whose trees can
+split on ``method`` at any depth, in combination with any other feature, so
+"conservative wins when gradient_p95 is high AND resolution_ratio is 2.0,
+but bilinear wins when gradient_p95 is high AND resolution_ratio is 4.0" is
+representable, where the GAM could only ever express "method X gets a fixed
+offset, independent of every other feature."
+
+**One pooled model, not one model per method** -- the opposite of rung 2's
+own conclusion, and deliberately so. Rung 2 had to split into per-method
+curves because a *pooled additive* model with no interaction term reduces
+``method``'s effect to a single global constant (see ``tierb_gam.py``'s
+module docstring for the traced proof). That degeneracy is specific to
+additive models. A tree-based model has no such limitation: pooling every
+method's rows into one model lets the trees learn shared structure across
+methods (the same gradient/resolution features matter for all three) while
+still branching on ``method`` wherever it changes the answer -- exactly
+matching Tier A's own ``model.py::TerraRouteModel`` design, which also
+pools ``method`` as one categorical input to a single
+``HistGradientBoostingRegressor`` per outcome.
+
+**Native categorical support, not one-hot encoding** -- a deliberate,
+documented departure from Tier A's ``model.py::_make_preprocessor``, which
+predates ``HistGradientBoostingRegressor``'s ``categorical_features``
+parameter reaching a stable release the codebase could rely on. This
+project's installed sklearn (1.9.0) has had it since 1.4; passing
+categorical columns as pandas ``category`` dtype with
+``categorical_features="from_dtype"`` lets the trees split on category
+values directly (no artificial one-hot high-cardinality expansion, no lossy
+numeric mapping) and is the current idiomatic sklearn pattern for
+gradient-boosted trees over categorical data. Tier A's model is left as-is
+(no reason to churn working code); this is a one-time, deliberate choice
+for the new Tier B model, not a signal that Tier A's approach was wrong for
+its own era.
+
+Same outcome (``rmse``), same features
+(``tierb_data.TIERB_NUMERIC_FEATURES``/``TIERB_CATEGORICAL_FEATURES``, this
+time including ``method`` as a model input), same conformal-calibration
+shape (``conformal.finite_sample_quantile``, grouped by held-out
+``config_id``) as rung 2, and the same one-model-per-product split for the
+same reason (MRMS and IMERG measure physically different quantities at
+different magnitudes -- see ``tierb_gam.py``'s docstring). ``fit`` trains on
+every row in ``training``/``calibration`` as given (both geometries, all
+methods), matching rung 2's own reasoning for why restricting to
+reconstruction geometry at train time would throw away real information.
+
+Rubric element: Model Training.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+import pandas as pd
+from sklearn.ensemble import HistGradientBoostingRegressor
+
+from terraroute.compute_threads import fit_threads
+from terraroute.conformal import grouped_max_radius
+from terraroute.split import require_disjoint
+from terraroute.tierb_data import TIERB_CATEGORICAL_FEATURES, TIERB_NUMERIC_FEATURES
+from terraroute.tierb_policy import route_from_predictions
+
+TIERB_GB_OUTCOME = "rmse"
+_FEATURE_COLUMNS = TIERB_NUMERIC_FEATURES + TIERB_CATEGORICAL_FEATURES
+
+
+@dataclass
+class TierBGBModel:
+    """A fitted gradient-boosted predictor with held-out conformal calibration."""
+
+    model: HistGradientBoostingRegressor
+    outcome: str
+    conformal_radius: float
+    categories: dict[str, list[str]]
+
+    @classmethod
+    def fit(
+        cls,
+        training: pd.DataFrame,
+        calibration: pd.DataFrame,
+        *,
+        outcome: str = TIERB_GB_OUTCOME,
+        coverage: float = 0.90,
+        max_iter: int = 60,
+        learning_rate: float = 0.1,
+        min_samples_leaf: int = 12,
+        random_state: int = 0,
+    ) -> TierBGBModel:
+        """Fit on training configs and calibrate only on disjoint configs.
+
+        Defaults are calibration-selected, not arbitrary. **Re-swept
+        2026-09-02 on the honest (source-derived) features**
+        (``runs/tierb-full-2026-09-02/{mrms,imerg}``, the estate
+        regenerated by the scientific-review fix -- see
+        ``docs/VERIFICATION_MAP.md`` §10, which corrected
+        reconstruction-geometry features previously computed from the
+        fine/truth field instead of the coarse source field). Same five
+        settings swept: ``(max_iter, learning_rate, min_samples_leaf) in
+        {(30, 0.1, 20), (60, 0.1, 12), (60, 0.05, 8), (100, 0.05, 8),
+        (150, 0.03, 5)}``, fit on train, routed on calibration
+        reconstruction configs (24 MRMS, 18 IMERG). The result changed
+        from the leaky-feature sweep: MRMS's regret is no longer exactly
+        0.0 for any setting on honest features (it is bit-identical across
+        all five settings at mean regret 0.0016, zero_regret_rate 0.958 --
+        matching the fixed-feature MRMS GB number already recorded in
+        ``docs/VERIFICATION_MAP.md`` §10.1), so MRMS no longer
+        discriminates among settings at all. IMERG does discriminate:
+        ``(60, 0.1, 12)``, ``(60, 0.05, 8)``, and ``(100, 0.05, 8)`` are
+        bit-identical to each other at IMERG mean regret 0.03503 (the best
+        in the sweep), beating ``(30, 0.1, 20)`` (0.03510) and
+        ``(150, 0.03, 5)`` (0.03960). That three-way tie on both (a) mean
+        regret and (b) registered-budget violation rate (all three:
+        pooled violation 0.952, MRMS 0.958, IMERG 0.944) is broken by (c)
+        simpler setting -- ``(60, 0.1, 12)`` is the least complex of the
+        three (fewest iterations, largest learning rate, largest leaf
+        size among the tied group; see the settings list above, ordered
+        from simplest to most complex), so it is the new default,
+        replacing the old (100, 0.05, 8) pick, which was itself only
+        distinguishable from these two on the superseded leaky features.
+        See ``runs/tierb-full-2026-09-02-hparam-resweep.json`` for the
+        full sweep table.
+
+        **Metric (a) vs (b) disagreement, disclosed rather than silently
+        resolved by the tie-break rule:** ranked by mean regret alone (a),
+        the three-way tie above wins, resolved to ``(60, 0.1, 12)`` by
+        simplicity. Ranked by violation rate alone (b) with no regret
+        constraint, ``(150, 0.03, 5)`` actually has the single lowest
+        pooled violation rate in the sweep (0.929, driven by IMERG's
+        0.889) despite having the worst mean regret (0.0179 pooled,
+        IMERG 0.0396) -- more aggressive fitting on this small
+        calibration set trades routing accuracy for passing the
+        conservation-heavy budget slightly more often. The selection rule
+        used here is lowest mean regret first, so ``(60, 0.1, 12)`` is
+        selected on (a)+tie-break despite (150, 0.03, 5) doing better on
+        (b) alone; this is a disclosed disagreement, not an oversight.
+
+        Caveat, same as rung 2's identical double-dip: because these
+        hyperparameters were selected by comparing regret on this same
+        calibration split, the conformal radius computed from its
+        residuals below is mildly optimistic about true coverage --
+        standard practice, disclosed rather than hidden.
+
+        On IMERG, routing with the new default still does not beat always
+        choosing the single empirically-best fixed method on honest
+        features: ``(60, 0.1, 12)``'s IMERG mean regret is 0.0350 vs.
+        always-bilinear's own honest-feature regret of 0.0353
+        (``docs/VERIFICATION_MAP.md`` §10.1) -- an effective tie, not the
+        clear win the old leaky-feature sweep reported (0.0291 vs.
+        0.0353). Read together with rung 2's own honest-feature result
+        (still a net loss to always-bilinear), the earlier "first rung to
+        beat the fixed-method baseline" claim does not survive the
+        feature fix and should not be repeated without this caveat.
+        """
+
+        require_disjoint(training, calibration, "config_id")
+        if training.empty or calibration.empty:
+            raise ValueError("training and calibration must both be non-empty")
+
+        # Categories are fixed from training alone: calibration/prediction-time
+        # rows are cast against this same fitted vocabulary (via
+        # pd.Categorical's `categories=` argument) so an unseen category
+        # becomes a real, visible NaN instead of silently passing through.
+        # Belt-and-braces, not load-bearing against sklearn itself --
+        # `from_dtype` already matches by category value, not integer code,
+        # so an unseen value can't shift what the trees learned either way;
+        # this makes that behavior explicit and pins it with a test rather
+        # than relying on an unstated sklearn internal.
+        categories = {
+            column: sorted(training[column].astype(str).unique())
+            for column in TIERB_CATEGORICAL_FEATURES
+        }
+
+        x_train = _features(training, categories)
+        model = HistGradientBoostingRegressor(
+            categorical_features="from_dtype",
+            max_iter=max_iter,
+            learning_rate=learning_rate,
+            min_samples_leaf=min_samples_leaf,
+            random_state=random_state,
+        )
+        # Tier B frames are a few hundred rows; see compute_threads for why a
+        # full-width OpenMP pool is the slow choice there.
+        x_calibration = _features(calibration, categories)
+        with fit_threads(len(x_train)):
+            model.fit(x_train, training[outcome].astype(float))
+            predicted_calibration = model.predict(x_calibration)
+        residuals = np.abs(calibration[outcome].to_numpy(dtype=float) - predicted_calibration)
+        # One score per held-out config_id -- see tierb_gam.py's identical
+        # reasoning: a config's method-rows share pre-execution features, so
+        # max-pooling per config preserves the config as the held-out unit
+        # (conformal.grouped_max_radius, shared by every rung).
+        radius = grouped_max_radius(residuals, calibration["config_id"].to_numpy(), coverage)
+
+        return cls(model=model, outcome=outcome, conformal_radius=radius, categories=categories)
+
+    def predict(self, candidates: pd.DataFrame) -> pd.DataFrame:
+        """Predict every candidate row; does not filter or select.
+
+        ``method`` gets the same NaN-for-unseen treatment as every other
+        categorical feature in ``_features`` -- correct for a genuine
+        context feature, but ``method`` is also the decision variable
+        ``route`` ranks: an untrained method silently routed through the
+        missing-value path could still win an argmin, which would be a
+        silently wrong routing decision, not a merely-uninformed
+        prediction. Guarded explicitly here rather than relying on the
+        generic NaN path.
+        """
+
+        unknown_methods = sorted(
+            set(candidates["method"].astype(str)) - set(self.categories["method"])
+        )
+        if unknown_methods:
+            raise ValueError(f"no fitted curve for method(s): {unknown_methods}")
+        x = _features(candidates, self.categories)
+        result = candidates[["config_id", "method"]].copy()
+        with fit_threads(len(x)):
+            center = self.model.predict(x)
+        result[f"predicted_{self.outcome}"] = center
+        result["interval_lower"] = center - self.conformal_radius
+        result["interval_upper"] = center + self.conformal_radius
+        return result
+
+    def route(self, candidates: pd.DataFrame) -> pd.Series:
+        """Per config_id, the method with the lowest predicted outcome.
+
+        A thin wrapper: predicts once, then hands the result to
+        :meth:`route_from_predictions` (Fable review item 9, 2026-09-03).
+        """
+
+        return self.route_from_predictions(self.predict(candidates), self.outcome)
+
+    @staticmethod
+    def route_from_predictions(
+        predictions: pd.DataFrame, outcome: str = TIERB_GB_OUTCOME
+    ) -> pd.Series:
+        """Per config_id, the method with the lowest ``predicted_<outcome>``.
+
+        Shared, byte-identical implementation with ``tierb_gam
+        .TierBGAModel``/``tierb_cnn.TierBCNNModel``'s own
+        ``route_from_predictions`` (``tierb_policy.route_from_predictions``).
+        Returns a ``pd.Series`` indexed by ``config_id`` -- the shape
+        ``tierb_policy.evaluate_tierb_routing`` expects for its ``chosen``
+        argument.
+        """
+
+        return route_from_predictions(predictions, outcome)
+
+
+def _features(frame: pd.DataFrame, categories: dict[str, list[str]]) -> pd.DataFrame:
+    missing = sorted(set(_FEATURE_COLUMNS) - set(frame.columns))
+    if missing:
+        raise ValueError(f"candidate table is missing model features: {missing}")
+    result = frame[_FEATURE_COLUMNS].copy()
+    for column, levels in categories.items():
+        values = result[column].astype(str)
+        # Replace out-of-vocabulary values with NaN explicitly before
+        # constructing the Categorical: passing them straight through with
+        # a fixed `categories=` is deprecated (pandas would otherwise warn
+        # today and raise in a future version) precisely because it used
+        # to coerce them to NaN implicitly -- doing it explicitly here
+        # keeps that exact behavior (an unseen category becomes a visible
+        # NaN, not a silent miscode) without relying on deprecated coercion.
+        result[column] = pd.Categorical(values.where(values.isin(levels)), categories=levels)
+    return result
+
+
+__all__ = ["TIERB_GB_OUTCOME", "TierBGBModel"]

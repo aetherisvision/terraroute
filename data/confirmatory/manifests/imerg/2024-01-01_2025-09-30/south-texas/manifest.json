@@ -1,0 +1,20 @@
+{
+  "sweep_id": "estates-imerg",
+  "created_at": "2026-11-29T22:41:31.480582Z",
+  "engine_version": "xesmf 0.9.2; esmpy 8.9.1; pyresample 1.35.0",
+  "schema_version": "0.7",
+  "platform": "linux/x86_64",
+  "provenance": {
+    "generator": "terra_downscale.study.estates.imerg_harmony",
+    "seed": 0,
+    "suite_digest": "92096e484affd3d36ac005755f0966a23c484d4289f34f134c3c6b243f7e3fc7"
+  },
+  "n_configs": 1917,
+  "n_methods": 3,
+  "n_label_rows": 5751,
+  "notes": "",
+  "confirmatory": {
+    "preregistration_sha256": "d8d6e088b46587cbe1a4e0c6e71eb9dbbacf6ab6f66467cdb126ac2030b2a6d5",
+    "tier_a_held_out_parameters": []
+  }
+}

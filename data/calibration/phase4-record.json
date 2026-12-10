@@ -1,0 +1,300 @@
+{
+  "alpha": 0.1,
+  "commit": "52caf93b8f568f9eab8ceedb4571f8b37525d185",
+  "estates": {
+    "imerg": {
+      "calibration_events": 5028,
+      "calibration_families": 21,
+      "calibration_rows": 13408,
+      "chosen_score": "cqr",
+      "corrections": {
+        "0.9": {
+          "constant_radius": {
+            "event": 0.4277813583152329,
+            "families": 21,
+            "family": 0.6542415159171218
+          },
+          "cqr": {
+            "event": 0.03923678667597619,
+            "families": 21,
+            "family": 0.141308082066969
+          },
+          "locally_weighted": {
+            "event": 2.2201253307833877,
+            "families": 21,
+            "family": 2.662677074324841
+          }
+        }
+      },
+      "files": {
+        "imerg/appalachia/event_index.json": "949d35f655f441676aba179f86ad68380de4d244b6ae69f30bf38cad272af42c",
+        "imerg/appalachia/labels.arrow": "a7b849e92b0fae08e3a089a3b60282f99c25c1e14948baad86a06e3dfc351d42",
+        "imerg/appalachia/manifest.json": "5efe940cc00c2eed63f3ffc6b8af97bed2294913b5ed59f0e234b3ec54f71c07",
+        "imerg/arkansas/event_index.json": "992be6c4543f9d4fbb730b6aa6fbdd8d65abe93ebf1921a8e5520a8b88b7a828",
+        "imerg/arkansas/labels.arrow": "d4c1cfa29b2c01e85f82d5d8e471a37a3315764a67f030ce16e4de6c6f842fce",
+        "imerg/arkansas/manifest.json": "21e343723392e85d1c8e278939e9ba4ac53228eba442e2c066496c0b4b31c95e",
+        "imerg/carolina-coast/event_index.json": "9567e5e737b7bc33e6c71c65e26a4c9d1a057b770fd1cb16a5eaeb3e03a51d80",
+        "imerg/carolina-coast/labels.arrow": "a71014a05aa4812c7160ca010890cb87743b7671ceaa38d7041c7c6dd5659218",
+        "imerg/carolina-coast/manifest.json": "f24df7d942c047ccac46e3120a086eca7b9f0eaeac92f934f875f2e9cda429e8",
+        "imerg/central-florida/event_index.json": "f0aa807adb68e6ab769b49180f2a71cb215911d5300ebe0f26c065f0805338c1",
+        "imerg/central-florida/labels.arrow": "d2e95a751d1c01a68ad87117257d602faa973d45994f3bc0d95177aa2e28c002",
+        "imerg/central-florida/manifest.json": "e84dee65cccdf9bfeb5e7b0443ff9fafe0364e6538d56334d0c4d59df720cfb0",
+        "imerg/dakotas/event_index.json": "d37aadc68f58341950045366d02b7da53d0237e716bad3cf843b91d454f8a0cd",
+        "imerg/dakotas/labels.arrow": "115fccc3c53f597d00885babf4ebb9e00082e4f2860d29c8785febd30044d81a",
+        "imerg/dakotas/manifest.json": "0558cb9cd0b4045739c50d802dab643abe7675a4b33f98be9effbde44d884aed",
+        "imerg/great-basin/event_index.json": "66af8936c1977442db069df125326bfcd929c6e5a2b4487bd8c5ea885c027540",
+        "imerg/great-basin/labels.arrow": "7d67a1dc1edce70c735038d74de110ca3d395f6a119c6a62d02091d466024da1",
+        "imerg/great-basin/manifest.json": "904db1a044a9479feae289b3d0bbdd62d813fb5e8b74189c5fada209cfe7e652",
+        "imerg/kansas/event_index.json": "40b3f4c54cae375724f120b1004e1366ea5232cc008c2e0b53efa3b8e4838296",
+        "imerg/kansas/labels.arrow": "cd35402437c46f00b1b94f572884d05be56266f6bdd544c97355df967203307d",
+        "imerg/kansas/manifest.json": "b90bd3bb6b4f52b4809a53de06cb99d10960c90fe3d97768a37974a37759b669",
+        "imerg/michigan/event_index.json": "e470d2b9e2c1dba0e55fe67a06a3beabb530c792974b4b5f0e6abd3fefc0cf4b",
+        "imerg/michigan/labels.arrow": "f3f0391f41bfd68678f3fb2791ad68af2c708108967de6faa153670cc5503b74",
+        "imerg/michigan/manifest.json": "edaaa66d7ab47c55a60ab515e80bd21d72da233603793f8adcdf1b8be6dd2f8a",
+        "imerg/mid-atlantic/event_index.json": "1c8af1fef4d18edb1ff64f17493c162f09d01c552bd4e097c3cc8528ca33eb8d",
+        "imerg/mid-atlantic/labels.arrow": "a976778dbeebad9fa10f5d5248544d6dae8ae833f38fde98729e4eeb96896194",
+        "imerg/mid-atlantic/manifest.json": "e05e2f33ae247d0c60ff263b9f6a3cacbdff8479ab0ec7171fa702190952a535",
+        "imerg/missouri/event_index.json": "4e7a717b8343a5862f95c38544303a474ea779602dac84dae151ccb0b76af427",
+        "imerg/missouri/labels.arrow": "b91afc7bd1d72b1c29e21d8387f06e178fa184bc7e47022c22cff90586275888",
+        "imerg/missouri/manifest.json": "62ab0b8e23a38d7ee501c8b1522f0a53f6ea9101d59a1daf6d1f75c480842372",
+        "imerg/montana-plains/event_index.json": "9b8b5eeea1079bf198558ba8497dba86322ce52432c4e38ca250288a0361a888",
+        "imerg/montana-plains/labels.arrow": "c0918a6cc50fba42f91c6e6ec86123b64d72a5417aef8b375de1a48ecd4b93e3",
+        "imerg/montana-plains/manifest.json": "c4d0155be6ba1ca978be51540889b394538d1263404878746aa22d87dcb003f9",
+        "imerg/nebraska/event_index.json": "0e8a176a9ed2c9cc625cbb977e11ec52f096c0efd1c99e6295fa378d40aa19e5",
+        "imerg/nebraska/labels.arrow": "86d48f820f1ebca5b134c259bef66415e11c920ceb4375652bd7419c9fe716cd",
+        "imerg/nebraska/manifest.json": "e1c3c351e1fdb2bcf0c5e4caff9a26df7757a00f39820d4446fe993ad4a3f70d",
+        "imerg/northern-california/event_index.json": "99654581b24674390b49e8044a03d7c2811319dfe2f283c2404112c5b24a95a1",
+        "imerg/northern-california/labels.arrow": "b438ed2fed47b4718e70c294f9c100107405ffa89eb186dc4e2a04f4c61222a7",
+        "imerg/northern-california/manifest.json": "34dd8f8a8d235207f6b4ea767d048becf1f721e3ddcc92fbfdc837ab449679f3",
+        "imerg/ohio-valley/event_index.json": "5b282c82308e87e2e88cdc201a2c97b485c2c8e87ab7b1ac2cc495d184e8c4e8",
+        "imerg/ohio-valley/labels.arrow": "3eda588456cc25c5dec656fbed37b1e9136773b1018263a42f62ee3336756596",
+        "imerg/ohio-valley/manifest.json": "c8036e34718fe3704daf805492b8d94f94463d10d9ec16354064e99b5a883053",
+        "imerg/southern-california/event_index.json": "8bb5e55bb6b3368c87b42256d113b8c59ff32dc42ddf4a420c78285ee95c1c39",
+        "imerg/southern-california/labels.arrow": "d6f9f7e9d57227501d8ff6d12e548f842f99e049a2a6fa42d428e9c48e569a4e",
+        "imerg/southern-california/manifest.json": "f3ba831a68a0b828898ac40cf822711ba5665de6b83b9395c2bf249b88b38d90",
+        "imerg/west-texas/event_index.json": "9b80c7bd491a5b1b38af0109c8ca5dee112ad0637ecfc8d62e24cebf17126f3d",
+        "imerg/west-texas/labels.arrow": "816b7630bc4c766aabc9f7e55f0dc074465409d4f692f186902d8d03c5dea37c",
+        "imerg/west-texas/manifest.json": "f20308f64ad33f5c03cf945349691c94adeefd6ff84a4817db82647e6bf9892e"
+      },
+      "margins": [
+        {
+          "corrected_risk": 0.014515808311791608,
+          "events": 5028,
+          "margin": -1.0,
+          "tolerances": {
+            "conservation_defect_rel": 0.001,
+            "rmse": 0.036
+          }
+        },
+        {
+          "corrected_risk": 0.0650228673692583,
+          "events": 5028,
+          "margin": -1.0,
+          "tolerances": {
+            "conservation_defect_rel": 0.01,
+            "rmse": 0.29
+          }
+        },
+        {
+          "corrected_risk": 0.08450984291111553,
+          "events": 5028,
+          "margin": -0.7,
+          "tolerances": {
+            "conservation_defect_rel": 0.05,
+            "rmse": 1.1
+          }
+        }
+      ],
+      "models_fixed": {
+        "point": "cad7e2d01ec9c150c1e433f078796d2ec60a2a9ce102d88b1172f91c5c93b416",
+        "spread": "b077da05c391e2cd88b093e7d72aaae2b62a98fd258e33b150de2b8bd8b2e396",
+        "upper_quantile:conservation_defect_rel": "1c09f2e27f901cc52ad705b42a49ee6f146f1ced4802cfefa3f757dfd14707f0",
+        "upper_quantile:rmse": "87b3ddca48c8aca339aa632ce8bc0101abd811a1070f6c17c9c08495bc8311ed"
+      },
+      "train_rows": 53296
+    },
+    "mrms": {
+      "calibration_events": 11796,
+      "calibration_families": 25,
+      "calibration_rows": 32439,
+      "chosen_score": "locally_weighted",
+      "corrections": {
+        "0.9": {
+          "constant_radius": {
+            "event": 0.07728790108788747,
+            "families": 25,
+            "family": 0.11289906815748718
+          },
+          "cqr": {
+            "event": 0.032552826929061474,
+            "families": 25,
+            "family": 0.08580528853661562
+          },
+          "locally_weighted": {
+            "event": 2.355657538235281,
+            "families": 25,
+            "family": 2.7967177336377618
+          }
+        }
+      },
+      "files": {
+        "mrms/appalachia/event_index.json": "c47d27a21428221fbe6a268aa832391668e044a8daccd0d5ed206f6ea8888425",
+        "mrms/appalachia/labels.arrow": "697e61749aa60d5a2c273d9affd4fb59685b47868b1a98999dd46b3b47680768",
+        "mrms/appalachia/manifest.json": "7b3ff23d82e35e6fdc6322bce2ac34e8381d5bc73678a9b8d86bd536321e6bd5",
+        "mrms/arkansas/event_index.json": "d90b047bfa36cc3d913a1ef77e7ada288b573b0e4d55fbb811e73fce59622436",
+        "mrms/arkansas/labels.arrow": "5e0a50740c34db2eca57365e8aa1635cd554d2f96f38e5b192deed56f6844954",
+        "mrms/arkansas/manifest.json": "8c0c0d8acefb3b8aeab7e494e65af81a4e14a73eee616f8197928d7e2b82f66c",
+        "mrms/carolina-coast/event_index.json": "6e682749064ce1e4a52dc5664217e8e421aff9c2b42932d4a12b4deb5fa00b4e",
+        "mrms/carolina-coast/labels.arrow": "445611a0890f2216ca988bbdabd258688df67644329bb2d69f560435511bb32f",
+        "mrms/carolina-coast/manifest.json": "8b8be0f3c93eacb125a08a8bb49b83c9e7ea80c53a4abb4fc01b5eb72e525c0d",
+        "mrms/central-florida/event_index.json": "fb2a540c6d36ab7a6970fe6a1226a261c075071a5cdf9da4e42576461bdfdbe5",
+        "mrms/central-florida/labels.arrow": "4fdb6275c8f71a61c17e97505ded68ebae0c3813746231e98135a3075f380313",
+        "mrms/central-florida/manifest.json": "6238892ee1db6b199b82321ba6963a25bd9560b77426dc3741f050f3b72f1619",
+        "mrms/dakotas/event_index.json": "71c82344a9d6e703d47866d990aacc3f66649725e7ce0cf4374cf671706eabc1",
+        "mrms/dakotas/labels.arrow": "87a0c5af10cf828ad42a085df098cadcb268be6cf4ce6eda807f64a4c77303a2",
+        "mrms/dakotas/manifest.json": "0e30dd88f0cb4da08628b6db423ca570065aa888f954bea1e958d465196e7fa1",
+        "mrms/great-basin/event_index.json": "45e038845fcad8e7850c502e7f3ec68e38e56c2a217d123a24a977a1a08e7443",
+        "mrms/great-basin/labels.arrow": "f468454e0782c7dc4311d4ea2d9672abd4c82f569d8fa218d1d62655d58201dc",
+        "mrms/great-basin/manifest.json": "b71f396265eaf90f7c308e6de9202aa3d4011735066628150906120737d13c93",
+        "mrms/kansas/event_index.json": "ac400ccca166babcac91c32ce2b51dc4024c66ea710574dbbddbb5df43c64702",
+        "mrms/kansas/labels.arrow": "8f37c9d5f29935a2813c1afde5d2e977cd4e4c9748954df8ece51efded894e31",
+        "mrms/kansas/manifest.json": "c0c2c1d2fd07d2f4f5272ade5e5c501a0a2d78773f45045f563ccf4743f69197",
+        "mrms/michigan/event_index.json": "197ecee7132e75b283383e81c1d948372ef573a2ed6f9f603ca0393fdeb8f6de",
+        "mrms/michigan/labels.arrow": "bb31f9833133712a2b1bfe5b6bba3f0b506601515dfe0b6bee6dedcf8a26a906",
+        "mrms/michigan/manifest.json": "aba840f3d334540c24f9896efd78eeccef7466b31b4bd21007b395c0049d0e14",
+        "mrms/mid-atlantic/event_index.json": "edd8a156ec6cae286c3375ab17bd9a8068307241203ab48615e73f639a813994",
+        "mrms/mid-atlantic/labels.arrow": "29ef3b2ce7867178891454ffb7ccc669225fe33ec309d8f42d7c211e7c4ff202",
+        "mrms/mid-atlantic/manifest.json": "5c6bb99156a57d016e0724dde400768f0fc91653aef5663f21a9de42a4b10a0e",
+        "mrms/missouri/event_index.json": "8075ed9ab79f5e11b31252a9df06b76cb43f5c15ec76454ef54435e4dc94618e",
+        "mrms/missouri/labels.arrow": "e402233d283dd9e1cd8cec4df7fac955c04843c94a844435584d350579841357",
+        "mrms/missouri/manifest.json": "e27e424b9ea5dd715b84f2a267e2eeb1b731005abe61803c13407d9865f8113b",
+        "mrms/montana-plains/event_index.json": "391d593a050a9a0d2d97a9c3c61bc48a022a1f57f0fbc0066b52a3735b231643",
+        "mrms/montana-plains/labels.arrow": "e4549cb9f031cefbc3333a9a93bc49b5f3121ac216dd75a091ff4fa54a3db645",
+        "mrms/montana-plains/manifest.json": "1da33cd899f0fe08a978b433fd4776ab79db24e640254eec811e5763463e1ed8",
+        "mrms/nebraska/event_index.json": "67fcbeb674d5300bb0f0289a3ce0414b4667581c1a0f6db447f5a06b2d42a058",
+        "mrms/nebraska/labels.arrow": "b92d53bf91784566096847ba95aca09648691726a0fb4b237488617dd097f8b7",
+        "mrms/nebraska/manifest.json": "ce77648f20dbf03955ce31893ac04b48a35d33e81925f78d806e2363ab749936",
+        "mrms/northern-california/event_index.json": "8e6efae0b6bd616480f1806ae2d7add6efa9a1dd0a80aa67c0faaae46bca77e7",
+        "mrms/northern-california/labels.arrow": "9bb940c8a20462680ce0d487b677852f2720b078bd1ae9b9b0d5d901a8110116",
+        "mrms/northern-california/manifest.json": "64e56a6ff7e2b975cdad401dedde1493468ed19eb07d86ead9fc9f68e4b3909b",
+        "mrms/ohio-valley/event_index.json": "e8c35e53f1cfffb3086a26d613e032c1947d961cd9508e939ee054b82ca6055d",
+        "mrms/ohio-valley/labels.arrow": "548227e0acd94d215d5da42b064f4ea7a52264b75b44187308910faa5d2c9472",
+        "mrms/ohio-valley/manifest.json": "d16ca15e11d21120e08e4b18938a95e6ab6eb5575ffc15a595e0c9ac15ed6e9b",
+        "mrms/southern-california/event_index.json": "6eb2dbd99d60f24d68c3d9c1ced41b80c57038ed21c8aea9b8bd6d838f323953",
+        "mrms/southern-california/labels.arrow": "844ff6d6945590540c95b087f260806282d4491e9b088037a1d86b27d47f7dba",
+        "mrms/southern-california/manifest.json": "31e5415ad00ae4ec347310aad1690ca5ea9dfbe8e44c00b30344cd727ed3cfd3",
+        "mrms/west-texas/event_index.json": "b06e65ccd3140a5914e1645a0830331c1eba3d0248b76953bc02b5535cab206d",
+        "mrms/west-texas/labels.arrow": "f0abd36a4c589d3377f0e2d815467ff830219764e7257c9379ede31a9d2fbda9",
+        "mrms/west-texas/manifest.json": "54c43fb80d9087247e9c2fe192b315d24d6244e0af11ce5c9bb262c24c85ae8c"
+      },
+      "margins": [
+        {
+          "corrected_risk": 0.09951682631177418,
+          "events": 11796,
+          "margin": -0.7,
+          "tolerances": {
+            "conservation_defect_rel": 0.001,
+            "rmse": 0.066
+          }
+        },
+        {
+          "corrected_risk": 0.09756717809612614,
+          "events": 11796,
+          "margin": -0.5,
+          "tolerances": {
+            "conservation_defect_rel": 0.01,
+            "rmse": 0.16
+          }
+        },
+        {
+          "corrected_risk": 0.0938374162922777,
+          "events": 11796,
+          "margin": -0.4,
+          "tolerances": {
+            "conservation_defect_rel": 0.05,
+            "rmse": 0.35
+          }
+        }
+      ],
+      "models_fixed": {
+        "point": "ab424791ee6579d78b3354f1d87332f80b219fb73718dc6d2bf3c25cb4bb9583",
+        "spread": "a8e66bc3484b29b8afabed78908f8dbb1e71ffc619dbacc0e50f80d5bfd23380",
+        "upper_quantile:conservation_defect_rel": "d06c155acf318a04cc8afb1d3a93e6ba1080a4ac6dbdf84de46d3995e1d7d25c",
+        "upper_quantile:rmse": "2f1b996a2bbc6a17b1a58741c8afb64c2d0a161b68d8af85a3eefbdbeb38a488"
+      },
+      "train_rows": 92191
+    },
+    "tier-a": {
+      "calibration_events": 4076,
+      "calibration_families": 4076,
+      "calibration_rows": 12228,
+      "chosen_score": "cqr",
+      "corrections": {
+        "0.9": {
+          "constant_radius": {
+            "event": 0.1232488290109528,
+            "families": 4076,
+            "family": 0.1232488290109528
+          },
+          "cqr": {
+            "event": 0.04314700661735704,
+            "families": 4076,
+            "family": 0.04314700661735704
+          },
+          "locally_weighted": {
+            "event": 2.608588415249508,
+            "families": 4076,
+            "family": 2.608588415249508
+          }
+        }
+      },
+      "files": {
+        "tier-a/event_index.json": "15c7a349b2dd649442689a97c5621a15f153670aa6717ac185edb6e2a13738e9",
+        "tier-a/labels.arrow": "0412ae3fec3cd2411eaf4b6f33fc3903c81c4d993f41ddb072adf7648f6ae5a9",
+        "tier-a/manifest.json": "32393f07b5402b9e148e8716e9c08edaa69e1ebe080f228b57c2af2d504da39d"
+      },
+      "margins": [
+        {
+          "corrected_risk": 0.0002452783909737552,
+          "events": 4076,
+          "margin": -1.0,
+          "tolerances": {
+            "conservation_defect_rel": 0.001,
+            "rmse": 0.02
+          }
+        },
+        {
+          "corrected_risk": 0.0002452783909737552,
+          "events": 4076,
+          "margin": -1.0,
+          "tolerances": {
+            "conservation_defect_rel": 0.01,
+            "rmse": 0.05
+          }
+        },
+        {
+          "corrected_risk": 0.020603384841795438,
+          "events": 4076,
+          "margin": -1.0,
+          "tolerances": {
+            "conservation_defect_rel": 0.05,
+            "rmse": 0.1
+          }
+        }
+      ],
+      "models_fixed": {
+        "point": "988c3e19b8491eccdd5803157e2ed41d10c9ce0a356de519498403e85bba4754",
+        "spread": "cc4891d1e7ce6d1216159ef2dbe91cf561b476fc81eefc6de53b848c99aa9a9b",
+        "upper_quantile:conservation_defect_rel": "200e63c4565c21c614cfca0528213abdb0f1278d7aa8655aa3c81a2c5e149fd3",
+        "upper_quantile:rmse": "3bebfb359a08a31c57a237ced8760cd00ab3b41a96e39f27f73b4643a6597df5"
+      },
+      "train_rows": 35994
+    }
+  },
+  "peak_memory_mb": 785.3,
+  "preregistration_sha256": "d8d6e088b46587cbe1a4e0c6e71eb9dbbacf6ab6f66467cdb126ac2030b2a6d5",
+  "schema_version": "terraroute-phase4-record/1",
+  "score_outcome": "rmse",
+  "stamp": "calibration rows",
+  "wall_time_s": 5010.0
+}

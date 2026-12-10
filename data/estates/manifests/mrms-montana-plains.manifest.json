@@ -1,0 +1,16 @@
+{
+  "sweep_id": "estates-mrms-montana-plains",
+  "created_at": "2026-11-13T17:18:31.590619Z",
+  "engine_version": "xesmf 0.9.2; esmpy 8.9.1; pyresample 1.35.0",
+  "schema_version": "0.7",
+  "platform": "linux/x86_64",
+  "provenance": {
+    "generator": "terra_downscale.study.estates.mrms_scaleup",
+    "seed": 0,
+    "suite_digest": "6872ed295284a6f2cb293b655c922d6e3c35d2b62f4ad7adddd28d88eeba040c"
+  },
+  "n_configs": 3248,
+  "n_methods": 3,
+  "n_label_rows": 9744,
+  "notes": ""
+}

@@ -1,0 +1,91 @@
+{
+  "external_tests": [
+    {
+      "doi": "10.5281/zenodo.5518065",
+      "name": "MIRA metric tables",
+      "scope": "Rows whose method TerraRoute implements (first-order conservative); every MIRA field and table stays out of training. Needs spherical and unstructured operators."
+    },
+    {
+      "doi": "10.5281/zenodo.5343166",
+      "name": "CERFACS regridding benchmark metric tables",
+      "scope": "Rows for nearest, bilinear and first-order conservative; predicted before each table is opened."
+    }
+  ],
+  "notes": [
+    "The September 2026 test split was opened three times; its rows are development data, not part of this held-out set.",
+    "The worked examples' MIRA 2 to 1 degree regular-grid case is development data and is disclosed as such.",
+    "2026 is held out for every product, gaps accepted: MRMS 2026 is available only up to the confirmatory run (late November), and IMERG Final for 2026 is not yet produced (about 11 months' latency), so the capstone has no held-out-year IMERG cases.",
+    "The 13 September region-seasons that were frozen calibration or test families are development data and may be used for training.",
+    "Tier A parameter ranges are added by amendment at Phase 2, before any draw; the worked examples drew spectral slope beta from 1 to 5, so that range is development data."
+  ],
+  "prepared": "2026-10-23",
+  "previous_sha256": null,
+  "region_rule": "Sort the 24 proposed 1-degree MRMS windows by longitude and hold out every third, starting from the third (fixed before any fetch).",
+  "regions": [
+    {
+      "lat_max": 47.4,
+      "lat_min": 46.4,
+      "lon_max": -113.5,
+      "lon_min": -114.5,
+      "region": "northern-rockies"
+    },
+    {
+      "lat_max": 35.6,
+      "lat_min": 34.6,
+      "lon_max": -106.1,
+      "lon_min": -107.1,
+      "region": "new-mexico"
+    },
+    {
+      "lat_max": 29.9,
+      "lat_min": 28.9,
+      "lon_max": -98.0,
+      "lon_min": -99.0,
+      "region": "south-texas"
+    },
+    {
+      "lat_max": 45.5,
+      "lat_min": 44.5,
+      "lon_max": -92.8,
+      "lon_min": -93.8,
+      "region": "minnesota"
+    },
+    {
+      "lat_max": 36.7,
+      "lat_min": 35.7,
+      "lon_max": -86.3,
+      "lon_min": -87.3,
+      "region": "tennessee"
+    },
+    {
+      "lat_max": 44.1,
+      "lat_min": 43.1,
+      "lon_max": -82.9,
+      "lon_min": -83.9,
+      "region": "lower-michigan-thumb"
+    },
+    {
+      "lat_max": 26.3,
+      "lat_min": 25.3,
+      "lon_max": -79.8,
+      "lon_min": -80.8,
+      "region": "south-florida"
+    },
+    {
+      "lat_max": 45.3,
+      "lat_min": 44.3,
+      "lon_max": -68.3,
+      "lon_min": -69.3,
+      "region": "interior-maine"
+    }
+  ],
+  "schema_version": "terraroute-holdout/1",
+  "sequence": 1,
+  "tier_a_ranges": [],
+  "years": [
+    {
+      "products": null,
+      "year": 2026
+    }
+  ]
+}

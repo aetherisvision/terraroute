@@ -1,0 +1,26 @@
+{
+  "sweep_id": "estates-tier-a-spectral",
+  "created_at": "2026-11-29T18:06:34.721516Z",
+  "engine_version": "xesmf 0.9.2; esmpy 8.9.1; pyresample 1.35.0",
+  "schema_version": "0.7",
+  "platform": "linux/x86_64",
+  "provenance": {
+    "generator": "terra_downscale.study.estates.tier_a_spectral",
+    "seed": 20261125,
+    "suite_digest": "66e4a36d819373021262ed442018fe2ecb20fa59cd68b5d15539f0002ca59bd8"
+  },
+  "n_configs": 2000,
+  "n_methods": 3,
+  "n_label_rows": 6000,
+  "notes": "",
+  "confirmatory": {
+    "preregistration_sha256": "d8d6e088b46587cbe1a4e0c6e71eb9dbbacf6ab6f66467cdb126ac2030b2a6d5",
+    "tier_a_held_out_parameters": [
+      "anisotropy",
+      "latitude_center_deg",
+      "source_cell_deg",
+      "spectral_slope_beta",
+      "wet_fraction"
+    ]
+  }
+}

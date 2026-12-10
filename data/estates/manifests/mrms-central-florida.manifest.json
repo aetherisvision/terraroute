@@ -1,0 +1,16 @@
+{
+  "sweep_id": "estates-mrms-central-florida",
+  "created_at": "2026-11-13T17:03:28.315910Z",
+  "engine_version": "xesmf 0.9.2; esmpy 8.9.1; pyresample 1.35.0",
+  "schema_version": "0.7",
+  "platform": "linux/x86_64",
+  "provenance": {
+    "generator": "terra_downscale.study.estates.mrms_scaleup",
+    "seed": 0,
+    "suite_digest": "8852f4e4d3317b5299a7782ae651269912829a7f3ab08731b2b95d9a4e53e750"
+  },
+  "n_configs": 2388,
+  "n_methods": 3,
+  "n_label_rows": 7164,
+  "notes": ""
+}

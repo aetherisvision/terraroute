@@ -1,0 +1,5 @@
+CORRECTED EVALUATION PASS -- disclosed third pass over the frozen test split.
+
+Date: 2026-09-03
+
+Reason: the 2026-09-03 first pass (runs/test-open-2026-09-03/) and the disclosed second look (runs/test-open-2026-09-03-second-look/) scored H2 interval coverage per candidate row instead of per event (the calibrated unit), included shifted-geometry rows in Tier B H2, used a Tier B baseline without a geometry key, omitted the ECE condition from the H3 rule, and regenerated a manufactured benchmark whose cold_latency_s column is wall-clock and therefore not reproducible from seed. This pass re-scores the same frozen test rows with the corrected metrics and ONE persisted benchmark frame reused by every Tier A computation. No model, threshold, budget, or split was changed; FROZEN is read as-is. Both earlier reports are left unmodified and are superseded by corrected_report.json.

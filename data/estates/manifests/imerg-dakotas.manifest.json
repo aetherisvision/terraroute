@@ -1,0 +1,16 @@
+{
+  "sweep_id": "estates-imerg-dakotas",
+  "created_at": "2026-11-14T05:27:50.861498Z",
+  "engine_version": "xesmf 0.9.2; esmpy 8.9.1; pyresample 1.35.0",
+  "schema_version": "0.7",
+  "platform": "linux/x86_64",
+  "provenance": {
+    "generator": "terra_downscale.study.estates.imerg_harmony",
+    "seed": 0,
+    "suite_digest": "e5c2241c411d0cdf65315fac17acfe4a7c8ffe4e1ecba7c83b5c214d2bfad0da"
+  },
+  "n_configs": 1917,
+  "n_methods": 3,
+  "n_label_rows": 5751,
+  "notes": ""
+}

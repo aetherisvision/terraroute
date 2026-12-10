@@ -1,0 +1,16 @@
+{
+  "sweep_id": "estates-tier-a-spectral",
+  "created_at": "2026-11-13T18:24:24.620769Z",
+  "engine_version": "xesmf 0.9.2; esmpy 8.9.1; pyresample 1.35.0",
+  "schema_version": "0.7",
+  "platform": "linux/x86_64",
+  "provenance": {
+    "generator": "terra_downscale.study.estates.tier_a_spectral",
+    "seed": 0,
+    "suite_digest": "792d8e46eb3f9ca09476f7572a1bcb3f8be85e77efb56ecfcfdd6fe07d7f05fd"
+  },
+  "n_configs": 20000,
+  "n_methods": 3,
+  "n_label_rows": 60000,
+  "notes": ""
+}

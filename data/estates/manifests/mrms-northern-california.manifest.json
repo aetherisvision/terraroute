@@ -1,0 +1,16 @@
+{
+  "sweep_id": "estates-mrms-northern-california",
+  "created_at": "2026-11-13T17:05:56.182302Z",
+  "engine_version": "xesmf 0.9.2; esmpy 8.9.1; pyresample 1.35.0",
+  "schema_version": "0.7",
+  "platform": "linux/x86_64",
+  "provenance": {
+    "generator": "terra_downscale.study.estates.mrms_scaleup",
+    "seed": 0,
+    "suite_digest": "3ae561aa5660fe904e62acf100064371658ee6b953faf07d69d9023eb0824717"
+  },
+  "n_configs": 2500,
+  "n_methods": 3,
+  "n_label_rows": 7500,
+  "notes": ""
+}

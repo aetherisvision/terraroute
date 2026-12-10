@@ -1,0 +1,16 @@
+{
+  "sweep_id": "estates-imerg-central-florida",
+  "created_at": "2026-11-13T21:31:34.108690Z",
+  "engine_version": "xesmf 0.9.2; esmpy 8.9.1; pyresample 1.35.0",
+  "schema_version": "0.7",
+  "platform": "linux/x86_64",
+  "provenance": {
+    "generator": "terra_downscale.study.estates.imerg_harmony",
+    "seed": 0,
+    "suite_digest": "26930a07aa5386bcb6ba3e3e2962e001f9a62e45bc14356ed914983c1485f16e"
+  },
+  "n_configs": 1917,
+  "n_methods": 3,
+  "n_label_rows": 5751,
+  "notes": ""
+}

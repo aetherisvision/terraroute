@@ -1,0 +1,16 @@
+{
+  "sweep_id": "estates-mrms-appalachia",
+  "created_at": "2026-11-13T18:03:29.900067Z",
+  "engine_version": "xesmf 0.9.2; esmpy 8.9.1; pyresample 1.35.0",
+  "schema_version": "0.7",
+  "platform": "linux/x86_64",
+  "provenance": {
+    "generator": "terra_downscale.study.estates.mrms_scaleup",
+    "seed": 0,
+    "suite_digest": "91488f3401b6078e5299f2d82905ac2900cab3ef3b74683837932fceafde8e40"
+  },
+  "n_configs": 5708,
+  "n_methods": 3,
+  "n_label_rows": 17124,
+  "notes": ""
+}
