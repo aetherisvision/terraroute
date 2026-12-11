@@ -102,7 +102,7 @@ The baseline study executed its single preregistered confirmatory run on Decembe
 - Marston S. Ward, Ph.D. (`marston@aetherisvision.com`)
 - Dennis Johnson Arapurayil (`denjcodes`)
 - Andrew Van Benschoten (`vanbenschoten`)
-- Leonid Shpaner (`lshpaner`, `lshpaner@sandiego.edu`)
+- Leon Shpaner (`lshpaner`, `lshpaner@sandiego.edu`)
 
 ## AI-Assisted Tools Disclosure
 
