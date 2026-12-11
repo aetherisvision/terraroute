@@ -37,6 +37,7 @@ terraroute-report-figures = "terraroute.cli:terraroute_report_figures_main"
 terraroute-holdout = "terraroute.cli:terraroute_holdout_main"
 terraroute-preregistration = "terraroute.cli:terraroute_preregistration_main"
 terraroute-estates = "terraroute.cli:terraroute_estates_main"
+terraroute-lifecycle = "terraroute.lifecycle.cli:main"
 
 [dependency-groups]
 dev = [
