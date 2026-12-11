@@ -2,7 +2,44 @@
 
 TerraRoute is a preflight transformation-risk advisor for gridded Earth-system data. Given a source dataset, candidate target-grid and remapping plans (nearest-neighbor, bilinear, and first-order conservative), and explicit scientific and operational budgets, TerraRoute estimates the numerical error each plan would add before execution, pairs the prediction with a calibrated upper error bound, and advises the user either to run a recommended method or to validate the output directly against his tolerances (*validate first* abstention).
 
-This repository holds the standalone public open-source TerraRoute package, frozen study manifests, specifications, and reproduction notebooks extracted from the completed University of San Diego AAI-590 Capstone (`usd-aa1-capstone` remains archived as the private course record). It is the active home for expanding TerraRoute toward peer-reviewed publication in *Artificial Intelligence for the Earth Systems* (AIES) and *Geoscientific Model Development* (GMD), and for stabilizing versioned releases consumed by downstream engines such as Omni Gridder.
+This repository holds the standalone public open-source TerraRoute package, frozen study manifests, specifications, and reproduction notebooks extracted from the completed University of San Diego AAI-590 Capstone (`usd-aa1-capstone` remains archived as the private course record).
+
+---
+
+## Next Plans: Taking TerraRoute to Omni-Parity, Publication & Engine Integration
+
+Before wiring a pinned `terraroute v1.0` release into downstream regridding engines such as Aetheris Vision's Omni Gridder, we are expanding TerraRoute along an **Omni-Parity Zenith Roadmap** (see [`docs/ZENITH_ROADMAP.md`](docs/ZENITH_ROADMAP.md) for the full technical specification). No GitHub issues are filed yet; this section defines the scientific and architectural scope so upcoming work decomposes cleanly for human contributors and autonomous agent-fleet lanes.
+
+### 1. Confirmatory Hypothesis Zenith (H1–H6 on a Fresh Held-Out Set)
+
+All expansion experiments freeze a **fresh append-only held-out manifest** first (leaving the December 3, 2026 baseline holdout permanently closed) and evaluate six formal hypotheses under Holm-Bonferroni control ($\alpha = 0.05$):
+
+- **H1 — Learned Routing Skill:** Extended-budget (`>60`-epoch) multi-seed CNNs, GBDT, and spectral/multi-scale fusion beat both fixed rules and physics-informed baselines (**variogram estimation variance** and **spectral extrapolation**) across refinement, coarsening, non-nested, and shifted geometries.
+- **H2 — Calibrated Upper Error Bounds:** 90% heteroscedastic conformal bounds (CQR, locally weighted, and family-level hierarchical conformal) exceed the `85%` coverage floor across unseen regions, unseen years, projections, satellite families, and all six quantity classes.
+- **H3 — Non-Vacuous Conformal Risk Control (Closing Capstone Gap):** Domain-scaled tolerance grids anchored to achievable validation error scales hold joint execute-and-violate risk `< 15%` while maintaining non-vacuous execution (`>= 5%` floor) across *every* estate, including Tier A.
+- **H4 — Operational Applicability Envelope & Covariate-Shift Selectivity:** A two-stage pre-execution gate—combining a feature-space OOD boundary with physics-based extrapolated-variance dominance plus deterministic CRS/datum/topology vetoes—keeps in-envelope 90% coverage above `85%` under out-of-range shifts.
+- **H5 — Six-Class Spatial-Support Gating & Physical Refusal Integrity:** 100% deterministic refusal of invalid operator/quantity/datum/frame pairings (`smooth_intensive`, `flux_extensive`, `cell_total`, `bounded_fraction`, `categorical`, `vector`), separating `cell_total` from `flux_extensive` and refusing unrotated grid-relative winds (`uvRelativeToGrid = 1`), with `< 15%` multi-metric risk violation.
+- **H6 — Omni Topology, Satellite Swath & Blind External Transfer:** (a) Metric-unit, topology-agnostic, and viewing-geometry features generalize calibrated routing across 10 map projections and geostationary/polar satellite swaths (`ewa`, `bucket_average`, `kdtree_nearest`, `kdtree_gauss`, `curvilinear_conservative`); (b) zero-shot pre-hashed predictions succeed on untouched **CERFACS** (`10.5281/zenodo.5343166`) and **MIRA** (`10.5281/zenodo.5518065`) ESMF `Mesh` benchmarks, HEALPix grids, and scattered station (`PointList`) estates.
+
+### 2. Full Omni Surface: Techniques, Map Projections, Satellites & Data Types
+
+- **~22 Regridding Techniques Across 5 Families:** Expand beyond `nearest`, `bilinear`, and 1st-order `conservative` (`FRACAREA` vs. `DESTAREA` + `src_mask`/`dst_mask`) to `bicubic`/`patch`, gradient-corrected `conservative2`, `mode`/`largest_area_fraction`, `monotone_conservative` (clip-and-assured-sum), earth-relative `vector_regrid`, swath operators (`ewa`, `bucket_average`, `kdtree_nearest`, `kdtree_gauss`, `curvilinear_conservative`), spherical/mesh operators (`ud_grade`, `bilinear_healpix`, chordal vs. boundary-densified `healpix_conservative`, `esmpy.Mesh`, `spherical_harmonic`), and scattered analysis (`idw`, `cressman`, `barnes`, `ordinary_kriging`, `rbf`), with reserved v2.0 seams for vertical, temporal, and multi-sensor compositing.
+- **6 Topologies × 10 Projections & 5 CRS/Datum Traps:** Cover `rectilinear`, `curvilinear`, `healpix`, `unstructured` (UGRID cubed-sphere/MPAS/ICON), `reduced_gaussian`, and `point_list` across Geographic, LCC, Polar Stereographic, LAEA, Albers Equal-Area, `+proj=geos`, Rotated Pole, Sinusoidal, Equal-Earth, and EASE-Grid 2.0—guarding against GRIB2 sphere vs. WGS-84 datum shifts (`0.1669 deg` near 60 N), `uvRelativeToGrid = 1`, `PixelIsArea`/`PixelIsPoint`, `FRACAREA`/`DESTAREA`, and reconstructed cell-bounds errors.
+- **Dedicated GEO/LEO Satellite & CTH Parallax Subsystem:** Navigate `+proj=geos` ABI/AHI/FCI scan angles with CF unpacking and off-disk masking alongside bow-tie VIIRS/MODIS swaths; model cloud-top-height (CTH) parallax displacement and post-parallax occlusion/coordinate-fold features where geometric parallax dominates interpolation RMSE.
+- **Metric-Unit Pre-Execution Features & Weight Diagnostics:** Replace degree-scalar grid features with 4-block metric-unit features (`ds_km` quantiles, anisotropy, viewing zenith/parallax risk, texture/spectral slope, and exact Ullrich & Taylor weight diagnostics) under strict MIT/GPL dependency isolation.
+- **Data Store, Model Drift & Retraining Lifecycle (`terraroute-lifecycle`):** Append-only SHA-256 Parquet snapshot store with `HoldoutGuard` protection and `gs://` sync, two-stream covariate/conformal/ledger drift monitor, shadow/champion/rollback model registry, and automated retraining harness supporting live data updates during training.
+
+### 3. Three-Wave Publication Split & Engine Integration Seam (`terraroute.advisor.v1`)
+
+1. **Wave 1 — Paper 1 (AMS *Artificial Intelligence for the Earth Systems*, AIES):** Core ML routing, non-vacuous conformal risk control (**H3**), covariate-shift applicability envelope (**H4**), and scalar cross-projection + GEO/LEO swath generalization (**H6a**).
+2. **Wave 2 — Paper 2 (EGU *Geoscientific Model Development*, GMD, *TerraRoute v1.0* + Zenodo DOI):** Full six-class MIT-licensed software, ~22 horizontal/scattered operators, weight-matrix diagnostics, blind **CERFACS/MIRA** benchmarks (**H6b**), latency/RAM profiling, and the engine-agnostic **`terraroute.advisor.v1`** ranking + immutable forecast-before-score ledger seam (advisor ranks risk; downstream host engine registries retain execution licensing authority).
+3. **Wave 3 — *TerraRoute v2.0* (Post-GMD 4D Horizon):** Vertical column remapping, temporal axis resampling/aggregation, and multi-satellite GEO/LEO compositing + parallax uncertainty fusion.
+
+### 4. Agent-Fleet Readiness (Pre-Issue Blueprint)
+
+Workstreams are partitioned into **11 disjoint path families** in [`AGENTS.md`](AGENTS.md) and [`docs/ZENITH_ROADMAP.md`](docs/ZENITH_ROADMAP.md) (`holdout-prereg`, `operators-projected`, `operators-satellite`, `operators-spherical-scattered`, `features-contract`, `estates-ingest`, `models-calibration`, `envelope-benchmarks`, `lifecycle-mlops`, `advisor-seam`, `docs-manuscript`) so future `lane-task.yml` issues execute in parallel without path conflicts.
+
+---
 
 ## Installation and Verification
 
@@ -54,28 +91,22 @@ The baseline study executed its single preregistered confirmatory run on Decembe
 | `src/terraroute/` | Core Python package (`data/`, `eval/`, `study/` phases 0–5, CLI entry points) |
 | `tests/` | Automated pytest suite |
 | `data/` | Committed `course_sample/`, frozen baseline `holdout/`, `estates/`, `preregistration/`, `calibration/`, `models/`, and `confirmatory/` records |
-| `docs/` | Scientific and architectural documentation (`ATBD.md`, `STUDY.md`, `ARCHITECTURE.md`, `VERIFICATION_MAP.md`, `ROADMAP.md`) |
+| `docs/` | Scientific and architectural documentation (`ZENITH_ROADMAP.md`, `ATBD.md`, `STUDY.md`, `ARCHITECTURE.md`, `VERIFICATION_MAP.md`, `ROADMAP.md`) |
 | `notebooks/` | Six executed Jupyter notebooks (`01`–`06`) and exported PDFs |
 | `scripts/` | Record-summary and reporting helpers (`results_from_record.py`) |
 | `experiments/` | Focused standalone experiments (`geographic_regridding/`) |
 | `notes/` | Research notes, clarifications, and design records |
-
-## Publication Roadmap (AIES & GMD)
-
-Two complementary, non-overlapping publication tracks build on this baseline:
-
-1. **Statistical Methodology & Operational Risk Control (AIES):** Operational covariate-shift applicability envelope, domain-scaled conformal risk control closing H3, extended-budget multi-seed CNNs, spectral-extrapolation comparators, coarsening and shifted geometries, and additional meteorological fields (NCEP Stage IV, GOES-19 ABI, MUR SST).
-2. **Multi-Type Software Architecture & External Benchmarks (GMD):** Formal spatial-support gating and metrics across five quantity classes (amounts, intensities, bounded fractions, categories, and vectors), exact linear weight-matrix diagnostics, spherical periodic/pole and unstructured ESMF meshes, blind pre-recorded CERFACS and MIRA external benchmarks, and operational latency profiling.
 
 ## Contributors
 
 - Marston S. Ward, Ph.D. (`marston@aetherisvision.com`)
 - Dennis Johnson Arapurayil (`denjcodes`)
 - Andrew Van Benschoten (`vanbenschoten`)
+- Leonid Shpaner (`lshpaner`, `lshpaner@sandiego.edu`)
 
 ## AI-Assisted Tools Disclosure
 
-AI assistants (Claude / Anthropic, Gemini / Google, GitHub Copilot, and Codex) were used under author direction for code scaffolding, unit test authoring, verification checks, and editorial formatting during baseline development. All scientific designs, statistical methodologies, data pipelines, confirmatory executions, source code, and reported claims were reviewed and verified by the human authors.
+AI-assisted coding and editorial tools were used under author direction for code scaffolding, unit test authoring, verification checks, and editorial formatting. All scientific designs, statistical methodologies, data pipelines, confirmatory executions, source code, and reported claims were reviewed and verified by the human authors.
 
 ## License
 
