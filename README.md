@@ -106,7 +106,7 @@ The baseline study executed its single preregistered confirmatory run on Decembe
 
 ## AI-Assisted Tools Disclosure
 
-AI assistants (Claude / Anthropic, Gemini / Google, GitHub Copilot, and Codex) were used under author direction for code scaffolding, unit test authoring, verification checks, and editorial formatting during baseline development. All scientific designs, statistical methodologies, data pipelines, confirmatory executions, source code, and reported claims were reviewed and verified by the human authors.
+AI-assisted coding and editorial tools were used under author direction for code scaffolding, unit test authoring, verification checks, and editorial formatting. All scientific designs, statistical methodologies, data pipelines, confirmatory executions, source code, and reported claims were reviewed and verified by the human authors.
 
 ## License
 
