@@ -33,6 +33,7 @@ Future `lane-task.yml` GitHub issues must target exactly one family below and re
 | `estates-ingest` | `src/terraroute/study/estates/**`, `src/terraroute/data/products/**` | `tests/test_estates*.py`, `tests/test_*_product.py` |
 | `models-calibration` | `src/terraroute/study/baselines/**`, `src/terraroute/study/calibration/**` | `tests/test_study_baselines*.py`, `tests/test_study_calibration*.py` |
 | `envelope-benchmarks` | `src/terraroute/study/envelope/**`, `src/terraroute/study/benchmarks/**`, `src/terraroute/study/confirmatory*.py` | `tests/test_study_envelope*.py`, `tests/test_study_benchmarks*.py`, `tests/test_study_confirmatory*.py` |
+| `lifecycle-mlops` | `src/terraroute/lifecycle/**` | `tests/test_lifecycle*.py` |
 | `advisor-seam` | `src/terraroute/advisor/**` | `tests/test_advisor*.py` |
 | `docs-manuscript` | `docs/**`, `README.md`, `AGENTS.md`, `notes/**` | — |
 

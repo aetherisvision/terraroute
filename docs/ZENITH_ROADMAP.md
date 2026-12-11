@@ -254,7 +254,25 @@ TerraRoute separates risk estimation cleanly from execution licensing so downstr
 
 ---
 
-## 11. Sequenced Milestones (M0–M7) & Disjoint Agent-Fleet Architecture
+## 11. Data Storage, Model Drift Monitoring & Continuous Retraining Lifecycle
+
+To operate TerraRoute as a continually reliable preflight advisor across expanding projections, satellite fleets, and shifting seasons—without sacrificing the statistical integrity of held-out verification—TerraRoute pairs the frozen study pipeline with a modular MLOps lifecycle subsystem (`terraroute.lifecycle`):
+
+1. **Versioned Append-Only Data Store (`terraroute.lifecycle.store`):**
+   - Stores ingested benchmark estates and newly labeled runs as content-addressed **Parquet shards** paired with SHA-256 checksums and immutable **snapshot manifests** (`parent_snapshot_id`, `snapshot_sha256`, deduplication keyed on `(config_id, method)` with `"skip"`, `"replace"`, or `"error"` policies, and deterministic family-grouped `train`/`validation`/`calibration` splitting via `assign_split`).
+   - Enforces **fail-closed `HoldoutGuard` checks on every append**: confirmatory-stamped exports, `"test"` split rows, or held-out region/time overlaps are rejected unconditionally before any shard is written.
+   - Supports pluggable local storage plus a cloud object-storage sync adapter (`gs://` via `gcloud storage rsync`), decoupling the reusable package from any retired project bucket.
+2. **Multi-Signal Model Drift Monitor (`terraroute.lifecycle.drift`):**
+   - **Pre-execution covariate & OOD drift:** Tracks per-feature Population Stability Index (PSI), two-sample Kolmogorov–Smirnov statistics, IQR-normalized Wasserstein-1 distance, rolling out-of-envelope (`validate_first`) rate, and unseen projection/topology/category rates against frozen `ReferenceStats`.
+   - **Post-execution calibration & concept drift:** Tracks empirical 90% conformal coverage with an exact binomial lower-tail check against the `85%` floor, execute-and-violate risk against the `15%` ceiling, RMSE/residual ratio degradation, and `ForecastLedger` JSONL Brier/bias drift (enforcing `measured_at >= predicted_at` and `[0, 1]` bounds).
+   - Emits deterministic action triage separating **conformal recalibration only** (`recalibrate_conformal_only` when coverage drifts while covariates and point RMSE remain nominal), **full retraining** (`full_retrain`), and emergency **`validate_first_fallback`** when risk surges (`>= 25%`) or coverage collapses (`< 75%`).
+3. **Reproducible Training/Retraining Harness & Champion/Challenger Registry (`terraroute.lifecycle.harness`, `registry`):**
+   - Provides a one-command `terraroute-lifecycle` harness supporting **live data updates during training** (ingesting new labeled exports/frames into a new store snapshot before fitting), `"full_retrain"` vs. `"recalibrate_conformal_only"` modes, domain-scaled validation tolerance anchoring, and SHA-256 verified immutable version bundles (`pins.json`, `lineage.json`, `calibration.json`, `reference_stats.json`).
+   - Guards promotions via a fail-closed **Champion-vs-Challenger gate** (coverage `>= 85%`, risk `<= 15%`, non-vacuous execution `>= 5%`, and non-degrading RMSE vs. incumbent champion), supports **shadow challenger staging** without displacing production routing, and preserves instant atomic **rollback** after verifying target bundle checksums.
+
+---
+
+## 12. Sequenced Milestones (M0–M7) & Disjoint Agent-Fleet Architecture
 
 > **Issue Authoring Status:** **No GitHub issues have been created yet.** Once this expanded Omni-Parity roadmap is approved, each milestone decomposes into `lane-task.yml` issues scoped to exactly one disjoint path family below so autonomous lanes execute in parallel without path conflicts.
 
@@ -269,7 +287,7 @@ TerraRoute separates risk estimation cleanly from execution licensing so downstr
 | **M6 — Preregistration v2, Blind Hashing, Single Confirmatory Run (H1–H6) & Profiling** | Freeze Preregistration v2 (`H1–H6`), pre-hash blind CERFACS & MIRA forecasts before opening target metrics, execute single confirmatory run on fresh holdout + standalone p50/p95/p99 latency/RAM benchmark | `holdout-prereg`, `models-calibration`, `envelope-benchmarks` |
 | **M7 — Paper 1 (AIES), Paper 2 (GMD + Zenodo DOI), `terraroute.advisor.v1` & v2.0 4D Seams** | Export pinned `terraroute v1.0` + `terraroute.advisor.v1` ONNX/JSON bundle with immutable forecast-ledger schema, mint Zenodo DOIs, submit Paper 1 (AIES) & Paper 2 (GMD), and define Wave 3 v2.0 4D seams | `advisor-seam`, `docs-manuscript` |
 
-### Planned Disjoint Agent-Fleet Path Families (10 Non-Overlapping Lanes)
+### Planned Disjoint Agent-Fleet Path Families (11 Non-Overlapping Lanes)
 
 | Family Name | Owned Source & Data Paths | Companion Test Paths |
 |---|---|---|
@@ -281,5 +299,6 @@ TerraRoute separates risk estimation cleanly from execution licensing so downstr
 | `estates-ingest` | `src/terraroute/study/estates/**`, `src/terraroute/data/products/**` | `tests/test_estates*.py`, `tests/test_*_product.py` |
 | `models-calibration` | `src/terraroute/study/baselines/**`, `src/terraroute/study/calibration/**` | `tests/test_study_baselines*.py`, `tests/test_study_calibration*.py` |
 | `envelope-benchmarks` | `src/terraroute/study/envelope/**`, `src/terraroute/study/benchmarks/**`, `src/terraroute/study/confirmatory*.py` | `tests/test_study_envelope*.py`, `tests/test_study_benchmarks*.py`, `tests/test_study_confirmatory*.py` |
+| `lifecycle-mlops` | `src/terraroute/lifecycle/**` | `tests/test_lifecycle*.py` |
 | `advisor-seam` | `src/terraroute/advisor/**` | `tests/test_advisor*.py` |
 | `docs-manuscript` | `docs/**`, `README.md`, `AGENTS.md`, `notes/**` | — |

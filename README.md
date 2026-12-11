@@ -27,6 +27,7 @@ All expansion experiments freeze a **fresh append-only held-out manifest** first
 - **6 Topologies × 10 Projections & 5 CRS/Datum Traps:** Cover `rectilinear`, `curvilinear`, `healpix`, `unstructured` (UGRID cubed-sphere/MPAS/ICON), `reduced_gaussian`, and `point_list` across Geographic, LCC, Polar Stereographic, LAEA, Albers Equal-Area, `+proj=geos`, Rotated Pole, Sinusoidal, Equal-Earth, and EASE-Grid 2.0—guarding against GRIB2 sphere vs. WGS-84 datum shifts (`0.1669 deg` near 60 N), `uvRelativeToGrid = 1`, `PixelIsArea`/`PixelIsPoint`, `FRACAREA`/`DESTAREA`, and reconstructed cell-bounds errors.
 - **Dedicated GEO/LEO Satellite & CTH Parallax Subsystem:** Navigate `+proj=geos` ABI/AHI/FCI scan angles with CF unpacking and off-disk masking alongside bow-tie VIIRS/MODIS swaths; model cloud-top-height (CTH) parallax displacement and post-parallax occlusion/coordinate-fold features where geometric parallax dominates interpolation RMSE.
 - **Metric-Unit Pre-Execution Features & Weight Diagnostics:** Replace degree-scalar grid features with 4-block metric-unit features (`ds_km` quantiles, anisotropy, viewing zenith/parallax risk, texture/spectral slope, and exact Ullrich & Taylor weight diagnostics) under strict MIT/GPL dependency isolation.
+- **Data Store, Model Drift & Retraining Lifecycle (`terraroute-lifecycle`):** Append-only SHA-256 Parquet snapshot store with `HoldoutGuard` protection and `gs://` sync, two-stream covariate/conformal/ledger drift monitor, shadow/champion/rollback model registry, and automated retraining harness supporting live data updates during training.
 
 ### 3. Three-Wave Publication Split & Engine Integration Seam (`terraroute.advisor.v1`)
 
@@ -36,7 +37,7 @@ All expansion experiments freeze a **fresh append-only held-out manifest** first
 
 ### 4. Agent-Fleet Readiness (Pre-Issue Blueprint)
 
-Workstreams are partitioned into **10 disjoint path families** in [`AGENTS.md`](AGENTS.md) and [`docs/ZENITH_ROADMAP.md`](docs/ZENITH_ROADMAP.md) (`holdout-prereg`, `operators-projected`, `operators-satellite`, `operators-spherical-scattered`, `features-contract`, `estates-ingest`, `models-calibration`, `envelope-benchmarks`, `advisor-seam`, `docs-manuscript`) so future `lane-task.yml` issues execute in parallel without path conflicts.
+Workstreams are partitioned into **11 disjoint path families** in [`AGENTS.md`](AGENTS.md) and [`docs/ZENITH_ROADMAP.md`](docs/ZENITH_ROADMAP.md) (`holdout-prereg`, `operators-projected`, `operators-satellite`, `operators-spherical-scattered`, `features-contract`, `estates-ingest`, `models-calibration`, `envelope-benchmarks`, `lifecycle-mlops`, `advisor-seam`, `docs-manuscript`) so future `lane-task.yml` issues execute in parallel without path conflicts.
 
 ---
 
