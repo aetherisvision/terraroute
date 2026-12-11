@@ -22,6 +22,11 @@ dependencies = [
     "xarray>=2024.6.0",
 ]
 
+[project.optional-dependencies]
+eda = [
+    "eda-toolkit>=0.0.31",
+]
+
 [project.scripts]
 terraroute-mvp = "terraroute.cli:terraroute_mvp_main"
 terraroute-uncertainty-mvp = "terraroute.cli:terraroute_uncertainty_mvp_main"

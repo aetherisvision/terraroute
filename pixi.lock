@@ -3706,6 +3706,7 @@ packages:
   - torch>=2.4 ; sys_platform == 'linux'
   - torch>=2.4 ; sys_platform != 'linux'
   - xarray>=2024.6.0
+  - eda-toolkit>=0.0.31 ; extra == 'eda'
   requires_python: '>=3.12'
 - pypi: https://download-r2.pytorch.org/whl/cpu/torch-2.11.0-cp312-cp312-macosx_11_0_arm64.whl
   name: torch
