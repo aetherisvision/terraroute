@@ -4,7 +4,8 @@
 
 TerraRoute is an open-source, support-aware, calibrated pre-execution risk advisor for transformations of gridded Earth-system data.
 
-- `docs/ATBD.md` is the Algorithm Theoretical Basis Document and must stay synchronized with any code change that alters an operator, reference construction, feature, metric, budget, estimator, uncertainty method, decision rule, or frozen threshold.
+- `docs/ZENITH_ROADMAP.md` is the canonical expansion blueprint covering H1–H5, the five-class dataset matrix, the AIES + GMD publication split, and the `terraroute.advisor.v1` contract for Omni Gridder.
+- `docs/ATBD.md` is the Algorithm Theoretical Basis Document and must stay synchronized in the same PR with any code change that alters an operator, reference construction, feature, metric, budget, estimator, uncertainty method, decision rule, or frozen threshold.
 - `docs/STUDY.md` documents the December 3, 2026 baseline study.
 - `docs/VERIFICATION_MAP.md` records the September 2026 development study and claim-to-test traceability.
 
@@ -17,6 +18,28 @@ TerraRoute is an open-source, support-aware, calibrated pre-execution risk advis
 - Call `HoldoutGuard` before sampling or cropping any estate, and refuse held-out overlap, prohibited times, unsupported requests, or indeterminate guard decisions.
 - Keep held-out manifests append-only and hash-linked. The December 3, 2026 held-out set (`data/holdout/`) is permanently closed for confirmatory re-testing; new publication studies must freeze a fresh held-out manifest before data generation or modeling.
 - Freeze preregistration before calibration and run each confirmatory evaluation once.
+
+## Planned Agent-Fleet Workstream Families
+
+Future `lane-task.yml` GitHub issues must target exactly one family below and restrict `### Allowed paths` to non-overlapping files within that family so parallel lanes never collide in triage:
+
+| `### Family` | Owned Source & Data Paths | Companion Test Paths |
+|---|---|---|
+| `holdout-prereg` | `data/holdout/**`, `data/preregistration/**`, `src/terraroute/study/holdout.py`, `src/terraroute/study/preregistration.py` | `tests/test_study_holdout*.py`, `tests/test_study_preregistration*.py` |
+| `operators-mesh` | `src/terraroute/study/operators/**` | `tests/test_study_operators*.py` |
+| `features-metrics` | `src/terraroute/study/features/**`, `src/terraroute/eval/**`, `src/terraroute/data/contract.py` | `tests/test_study_features*.py`, `tests/test_contract*.py`, `tests/test_metrics.py` |
+| `estates-ingest` | `src/terraroute/study/estates/**`, `src/terraroute/data/products/**` | `tests/test_estates*.py`, `tests/test_*_product.py` |
+| `models-calibration` | `src/terraroute/study/baselines/**`, `src/terraroute/study/calibration/**` | `tests/test_study_baselines*.py`, `tests/test_study_calibration*.py` |
+| `envelope-benchmarks` | `src/terraroute/study/envelope/**`, `src/terraroute/study/benchmarks/**`, `src/terraroute/study/confirmatory*.py` | `tests/test_study_envelope*.py`, `tests/test_study_benchmarks*.py`, `tests/test_study_confirmatory*.py` |
+| `advisor-seam` | `src/terraroute/advisor/**` | `tests/test_advisor*.py` |
+| `docs-manuscript` | `docs/**`, `README.md`, `notes/**` | — |
+
+### Ticket Authoring Rules
+
+- Follow the `lane-task.yml` schema (`### Goal`, `### Family`, `### Allowed paths`, `### Acceptance checks`, `### Done when`, `### Deletion list (2026-11-09 row)`).
+- Never touch `data/holdout/` baseline files (`holdout-manifest.json`, `holdout-manifest.2.json`) or `data/confirmatory/` baseline records when adding new publication manifests.
+- Never start a prose line with `FIELD_LINE` keywords (`Role:`, `Model:`, `Review:`, `Closes:`, `Checks:`, `Grants:`, `Ruling:`, `Family:`, `Branch:`, `Base:`, `Issue:`, `Repository:`, `Allowed paths:`, `Budget:`).
+- Never include local workstation filesystem paths in any file, issue, or PR.
 
 ## Development and Validation
 
