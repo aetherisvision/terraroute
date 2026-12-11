@@ -1,0 +1,13 @@
+# Isolated environment requirements for optional model-metrics diagnostics
+# (MIT license, https://lshpaner.github.io/model_metrics_docs/).
+# Upstream model-metrics 0.0.7a4 currently caps numpy<2.2, pandas<2.3, and
+# matplotlib<3.11, conflicting with TerraRoute's locked stack (pixi.toml
+# requires numpy>=2.2,<3). Install in a dedicated venv until upstream
+# lifts those upper caps and publishes a stable release:
+#
+#   uv venv .venv-model-metrics --python 3.12
+#   uv pip install --python .venv-model-metrics --prerelease=allow -r requirements/model-metrics.txt -e .
+model-metrics>=0.0.7a4
+pydantic>=2.7
+pyarrow>=16
+threadpoolctl>=3.1
