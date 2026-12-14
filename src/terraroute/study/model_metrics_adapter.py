@@ -1,12 +1,14 @@
 """Optional ``model-metrics`` adapter with TerraRoute scientific and split guardrails.
 
-Wraps selected evaluation, residual heteroskedasticity, OOD ROC comparison,
-overlap, risk-adjusted funnel, feature-Pareto, and 2D PDP helpers from
-``model_metrics`` (MIT license, ``https://lshpaner.github.io/model_metrics_docs/``)
-behind fail-closed checks so exploratory diagnostics never:
+Wraps selected evaluation, residual heteroskedasticity, OOD ROC/DeLong heatmap,
+calibration summary, subgroup forest, class-separation, overlap, risk-adjusted
+funnel, feature-Pareto, and 2D PDP helpers from ``model_metrics`` (>=0.0.7a5,
+MIT license, ``https://lshpaner.github.io/model_metrics_docs/``) behind
+fail-closed checks so exploratory diagnostics never:
 
 1. leak ``calibration`` or ``test`` rows (only ``train`` and ``validation`` are admitted),
-2. allow ``import model_metrics`` to overwrite ``builtins.help``,
+2. allow ``import model_metrics`` to overwrite ``builtins.help`` (fixed upstream in
+   ``0.0.7a5``; kept as a defensive backstop),
 3. skip stripping constant predictors before Breusch-Pagan / White tests,
 4. mistake i.i.d. Fast DeLong or parametric residual p-values for family-clustered
    confirmatory hypothesis tests in :mod:`terraroute.study.confirmatory_statistics`, or
@@ -49,9 +51,8 @@ EXPLORATORY_NOTE = (
 )
 
 _INSTALL_HINT = (
-    "model-metrics is optional and intentionally excluded from core lockfiles because "
-    "0.0.7a4 caps numpy<2.2; install it in an isolated venv with "
-    "`uv pip install --prerelease=allow -r requirements/model-metrics.txt`."
+    "model-metrics is optional; install with `pip install 'terraroute[eval]'` "
+    "or `uv sync --extra eval`."
 )
 
 
@@ -186,6 +187,63 @@ class FeatureImportanceResult:
     note: str = EXPLORATORY_NOTE
 
 
+@dataclass(frozen=True)
+class CalibrationSummaryResult:
+    """Binary calibration summary (CITL, slope, ICI, E50, E90, Emax) on dev splits."""
+
+    model_names: tuple[str, ...]
+    dedup_unit: DedupUnit
+    n_units: int
+    ci_level: float
+    table: pd.DataFrame
+    exploratory_only: bool = True
+    note: str = EXPLORATORY_NOTE
+
+
+@dataclass(frozen=True)
+class SubgroupForestResult:
+    """Subgroup AUC or calibration-slope forest table and optional plot."""
+
+    model_names: tuple[str, ...]
+    group_col: str
+    metric: Literal["auc", "calibration_slope"]
+    ci_level: float
+    n_units: int
+    table: pd.DataFrame
+    saved_paths: tuple[Path, ...]
+    exploratory_only: bool = True
+    note: str = EXPLORATORY_NOTE
+
+
+@dataclass(frozen=True)
+class DeLongHeatmapResult:
+    """Pairwise Fast DeLong comparison table and optional heatmap across models."""
+
+    model_names: tuple[str, ...]
+    dedup_unit: DedupUnit
+    n_units: int
+    value: Literal["p_value", "auc_diff"]
+    p_adjust: Literal["holm", "bonferroni", "fdr_bh"] | None
+    table: pd.DataFrame
+    saved_paths: tuple[Path, ...]
+    exploratory_only: bool = True
+    note: str = EXPLORATORY_NOTE
+
+
+@dataclass(frozen=True)
+class ClassSeparationResult:
+    """Event/non-event separation statistics (Yates slope, KS) and density plots."""
+
+    model_names: tuple[str, ...]
+    dedup_unit: DedupUnit
+    n_units: int
+    plot_type: Literal["kde", "hist"]
+    table: pd.DataFrame
+    saved_paths: tuple[Path, ...]
+    exploratory_only: bool = True
+    note: str = EXPLORATORY_NOTE
+
+
 def is_model_metrics_available() -> bool:
     """Return True when ``model_metrics`` is importable in the current environment."""
     return importlib.util.find_spec("model_metrics") is not None
@@ -219,7 +277,9 @@ def _require_dev_splits(frame: pd.DataFrame) -> None:
     if frame.empty:
         raise ValueError("input frame is empty")
     if "split" in frame.columns:
-        present = set(frame["split"].dropna().astype(str).unique())
+        if frame["split"].isna().any():
+            raise ValueError("diagnostics refuse null/missing split values")
+        present = set(frame["split"].astype(str).unique())
         disallowed = sorted(present - set(DEFAULT_SPLITS))
         if disallowed:
             raise ValueError(
@@ -691,6 +751,274 @@ def export_feature_importance_pareto(
     )
 
 
+def _prepare_binary_prob_inputs(
+    frame: pd.DataFrame,
+    *,
+    y_true_col: str,
+    score_cols: Sequence[str],
+    model_names: Sequence[str] | None,
+    dedup_unit: DedupUnit,
+    extra_cols: Sequence[str] = (),
+) -> tuple[pd.DataFrame, np.ndarray, list[np.ndarray], list[str]]:
+    scores = list(dict.fromkeys(score_cols))
+    if not scores:
+        raise ValueError("score_cols must not be empty")
+    if model_names is None:
+        titles = list(scores)
+    else:
+        titles = list(model_names)
+        if len(titles) != len(scores):
+            raise ValueError(
+                f"model_names length ({len(titles)}) must match score_cols ({len(scores)})"
+            )
+
+    prepared = prepare_diagnostic_frame(
+        frame,
+        required_cols=[y_true_col, *scores, *extra_cols],
+        numeric_cols=[y_true_col, *scores],
+        dedup_unit=dedup_unit,
+    )
+    y_true = _validate_binary_array(prepared[y_true_col], y_true_col, require_both=True)
+    probs: list[np.ndarray] = []
+    for col in scores:
+        arr = prepared[col].to_numpy(dtype=float)
+        if np.any(arr < 0.0) or np.any(arr > 1.0):
+            raise ValueError(f"{col!r} probabilities must lie within [0, 1]")
+        probs.append(arr)
+    return prepared, y_true, probs, titles
+
+
+def summarize_binary_calibration(
+    frame: pd.DataFrame,
+    *,
+    y_true_col: str,
+    score_cols: Sequence[str],
+    model_names: Sequence[str] | None = None,
+    dedup_unit: DedupUnit = "family",
+    ci_level: float = 0.95,
+    smoother_frac: float = 2.0 / 3.0,
+    decimal_places: int = 3,
+) -> CalibrationSummaryResult:
+    """Compute binary calibration summary metrics (CITL, slope, ICI, E50/E90/Emax)."""
+    if not 0.0 < ci_level < 1.0:
+        raise ValueError(f"ci_level must lie in (0, 1); got {ci_level}")
+
+    prepared, y_true, probs, titles = _prepare_binary_prob_inputs(
+        frame,
+        y_true_col=y_true_col,
+        score_cols=score_cols,
+        model_names=model_names,
+        dedup_unit=dedup_unit,
+    )
+    probs_arg: Any = probs[0] if len(probs) == 1 else probs
+    titles_arg: Any = titles[0] if len(titles) == 1 else titles
+
+    mm = _load_model_metrics()
+    table = mm.calibration_metrics(
+        y=y_true,
+        y_prob=probs_arg,
+        model_title=titles_arg,
+        ci_level=ci_level,
+        smoother_frac=smoother_frac,
+        decimal_places=decimal_places,
+        return_df=True,
+    )
+    return CalibrationSummaryResult(
+        model_names=tuple(titles),
+        dedup_unit=dedup_unit,
+        n_units=int(len(prepared)),
+        ci_level=float(ci_level),
+        table=table,
+    )
+
+
+def evaluate_subgroup_forest(
+    frame: pd.DataFrame,
+    *,
+    y_true_col: str,
+    score_cols: Sequence[str],
+    group_col: str,
+    model_names: Sequence[str] | None = None,
+    metric: Literal["auc", "calibration_slope"] = "auc",
+    ci_level: float = 0.95,
+    show_overall: bool = True,
+    decimal_places: int = 2,
+    out_dir: str | Path | None = None,
+    stem: str = "subgroup_forest",
+) -> SubgroupForestResult:
+    """Evaluate subgroup AUC or calibration slope with CIs via forest plot diagnostics."""
+    if metric not in ("auc", "calibration_slope"):
+        raise ValueError(f"metric must be 'auc' or 'calibration_slope'; got {metric!r}")
+    if not 0.0 < ci_level < 1.0:
+        raise ValueError(f"ci_level must lie in (0, 1); got {ci_level}")
+
+    prepared, y_true, probs, titles = _prepare_binary_prob_inputs(
+        frame,
+        y_true_col=y_true_col,
+        score_cols=score_cols,
+        model_names=model_names,
+        dedup_unit="case",
+        extra_cols=[group_col],
+    )
+    if prepared[group_col].isna().any():
+        raise ValueError(f"{group_col!r} contains null group labels")
+    groups = prepared[group_col].astype(str).to_numpy()
+    probs_arg: Any = probs[0] if len(probs) == 1 else probs
+    titles_arg: Any = titles[0] if len(titles) == 1 else titles
+
+    mm = _load_model_metrics()
+    out_path = Path(out_dir) if out_dir is not None else None
+    if out_path is not None:
+        out_path.mkdir(parents=True, exist_ok=True)
+    before = _snapshot_files(out_path)
+
+    with _headless_matplotlib():
+        table = mm.show_subgroup_forest(
+            y=y_true,
+            y_prob=probs_arg,
+            model_title=titles_arg,
+            group_category=groups,
+            metric=metric,
+            ci_level=ci_level,
+            show_overall=show_overall,
+            decimal_places=decimal_places,
+            save_plot=out_path is not None,
+            image_path_png=str(out_path) if out_path is not None else None,
+            image_filename=stem if out_path is not None else None,
+            return_df=True,
+        )
+
+    return SubgroupForestResult(
+        model_names=tuple(titles),
+        group_col=group_col,
+        metric=metric,
+        ci_level=float(ci_level),
+        n_units=int(len(prepared)),
+        table=table,
+        saved_paths=_new_files(out_path, before),
+    )
+
+
+def compare_models_delong_heatmap(
+    frame: pd.DataFrame,
+    *,
+    y_true_col: str,
+    score_cols: Sequence[str],
+    model_names: Sequence[str] | None = None,
+    dedup_unit: DedupUnit = "family",
+    value: Literal["p_value", "auc_diff"] = "p_value",
+    p_adjust: Literal["holm", "bonferroni", "fdr_bh"] | None = "holm",
+    decimal_places: int = 3,
+    out_dir: str | Path | None = None,
+    stem: str = "delong_heatmap",
+) -> DeLongHeatmapResult:
+    """Compute pairwise Fast DeLong AUC comparisons across >= 2 models."""
+    if value not in ("p_value", "auc_diff"):
+        raise ValueError(f"value must be 'p_value' or 'auc_diff'; got {value!r}")
+    if p_adjust not in (None, "holm", "bonferroni", "fdr_bh"):
+        raise ValueError(
+            f"p_adjust must be None, 'holm', 'bonferroni', or 'fdr_bh'; got {p_adjust!r}"
+        )
+
+    prepared, y_true, probs, titles = _prepare_binary_prob_inputs(
+        frame,
+        y_true_col=y_true_col,
+        score_cols=score_cols,
+        model_names=model_names,
+        dedup_unit=dedup_unit,
+    )
+    if len(probs) < 2:
+        raise ValueError("compare_models_delong_heatmap requires at least 2 score columns")
+
+    mm = _load_model_metrics()
+    out_path = Path(out_dir) if out_dir is not None else None
+    if out_path is not None:
+        out_path.mkdir(parents=True, exist_ok=True)
+    before = _snapshot_files(out_path)
+
+    with _headless_matplotlib():
+        table = mm.show_delong_heatmap(
+            y=y_true,
+            y_prob=probs,
+            model_title=titles,
+            value=value,
+            p_adjust=p_adjust,
+            decimal_places=decimal_places,
+            save_plot=out_path is not None,
+            image_path_png=str(out_path) if out_path is not None else None,
+            image_filename=stem if out_path is not None else None,
+            return_df=True,
+        )
+
+    return DeLongHeatmapResult(
+        model_names=tuple(titles),
+        dedup_unit=dedup_unit,
+        n_units=int(len(prepared)),
+        value=value,
+        p_adjust=p_adjust,
+        table=table,
+        saved_paths=_new_files(out_path, before),
+    )
+
+
+def evaluate_class_separation(
+    frame: pd.DataFrame,
+    *,
+    y_true_col: str,
+    score_cols: Sequence[str],
+    model_names: Sequence[str] | None = None,
+    dedup_unit: DedupUnit = "family",
+    plot_type: Literal["kde", "hist"] = "kde",
+    threshold: float | None = None,
+    decimal_places: int = 3,
+    out_dir: str | Path | None = None,
+    stem: str = "class_separation",
+) -> ClassSeparationResult:
+    """Evaluate event/non-event discrimination slope, KS statistic, and separation plots."""
+    if plot_type not in ("kde", "hist"):
+        raise ValueError(f"plot_type must be 'kde' or 'hist'; got {plot_type!r}")
+
+    prepared, y_true, probs, titles = _prepare_binary_prob_inputs(
+        frame,
+        y_true_col=y_true_col,
+        score_cols=score_cols,
+        model_names=model_names,
+        dedup_unit=dedup_unit,
+    )
+    probs_arg: Any = probs[0] if len(probs) == 1 else probs
+    titles_arg: Any = titles[0] if len(titles) == 1 else titles
+
+    mm = _load_model_metrics()
+    out_path = Path(out_dir) if out_dir is not None else None
+    if out_path is not None:
+        out_path.mkdir(parents=True, exist_ok=True)
+    before = _snapshot_files(out_path)
+
+    with _headless_matplotlib():
+        table = mm.show_class_separation(
+            y=y_true,
+            y_prob=probs_arg,
+            model_title=titles_arg,
+            plot_type=plot_type,
+            threshold=threshold,
+            decimal_places=decimal_places,
+            subplots=len(probs) > 1,
+            save_plot=out_path is not None,
+            image_path_png=str(out_path) if out_path is not None else None,
+            image_filename=stem if out_path is not None else None,
+            return_df=True,
+        )
+
+    return ClassSeparationResult(
+        model_names=tuple(titles),
+        dedup_unit=dedup_unit,
+        n_units=int(len(prepared)),
+        plot_type=plot_type,
+        table=table,
+        saved_paths=_new_files(out_path, before),
+    )
+
+
 def _load_tabular(path: Path) -> pd.DataFrame:
     suffix = path.suffix.lower()
     if suffix == ".parquet":
@@ -758,25 +1086,50 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     if args.out_dir is not None:
         fun.group_table.to_csv(args.out_dir / "violation_funnel_groups.csv")
-    print(json.dumps(_to_builtin(fun.group_table.reset_index().to_dict("records")), indent=2))
+    funnel_payload = _to_builtin(
+        {
+            "group_col": fun.group_col,
+            "unit_label": fun.unit_label,
+            "outcome_label": fun.outcome_label,
+            "min_volume": fun.min_volume,
+            "overdispersion": fun.overdispersion,
+            "saved_paths": [str(p) for p in fun.saved_paths],
+            "exploratory_only": fun.exploratory_only,
+            "note": fun.note,
+            "groups": fun.group_table.reset_index().to_dict("records"),
+        }
+    )
+    if args.out_dir is not None:
+        (args.out_dir / "violation_funnel_summary.json").write_text(
+            json.dumps(funnel_payload, indent=2) + "\n", encoding="utf-8"
+        )
+    print(json.dumps(funnel_payload, indent=2))
     return 0
 
 
 __all__ = [
+    "CalibrationSummaryResult",
+    "ClassSeparationResult",
     "DeLongComparisonResult",
+    "DeLongHeatmapResult",
     "EXPLORATORY_NOTE",
     "FeatureImportanceResult",
     "ModelMetricsUnavailable",
     "OverlapComparisonResult",
     "ResidualDiagnosticsResult",
+    "SubgroupForestResult",
     "ViolationFunnelResult",
     "compare_binary_detectors_delong",
+    "compare_models_delong_heatmap",
     "compare_router_overlap",
     "diagnose_regression_residuals",
+    "evaluate_class_separation",
     "evaluate_group_violation_funnel",
+    "evaluate_subgroup_forest",
     "export_feature_importance_pareto",
     "is_model_metrics_available",
     "prepare_diagnostic_frame",
+    "summarize_binary_calibration",
 ]
 
 
