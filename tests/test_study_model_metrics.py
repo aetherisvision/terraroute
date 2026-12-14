@@ -64,6 +64,15 @@ def test_dev_split_guard_rejects_test_and_calibration() -> None:
             numeric_cols=["y_true", "y_pred"],
         )
 
+    bad_null = df.copy()
+    bad_null.loc[0, "split"] = np.nan
+    with pytest.raises(ValueError, match="null/missing split"):
+        mma.prepare_diagnostic_frame(
+            bad_null,
+            required_cols=["y_true", "y_pred"],
+            numeric_cols=["y_true", "y_pred"],
+        )
+
     with pytest.raises(ValueError, match="empty"):
         mma.prepare_diagnostic_frame(
             df.iloc[0:0],
@@ -125,7 +134,7 @@ def test_unavailable_raises_helpful_error(monkeypatch: pytest.MonkeyPatch) -> No
         raise ImportError(f"No module named {name!r}")
 
     monkeypatch.setattr(importlib, "import_module", missing_import)
-    with pytest.raises(mma.ModelMetricsUnavailable, match="requirements/model-metrics.txt"):
+    with pytest.raises(mma.ModelMetricsUnavailable, match=r"terraroute\[eval\]"):
         mma._load_model_metrics()
 
 
@@ -179,6 +188,31 @@ def test_binary_validation_and_funnel_probability_bounds() -> None:
             score_a_col="p_good",
             score_b_col="score_b",
             dedup_unit="case",
+        )
+
+    with pytest.raises(ValueError, match="metric"):
+        mma.evaluate_subgroup_forest(
+            valid_y,
+            y_true_col="y_bin",
+            score_cols=["p_good"],
+            group_col="estate",
+            metric="invalid",  # type: ignore[arg-type]
+        )
+
+    with pytest.raises(ValueError, match="at least 2 score columns"):
+        mma.compare_models_delong_heatmap(
+            valid_y,
+            y_true_col="y_bin",
+            score_cols=["p_good"],
+            dedup_unit="case",
+        )
+
+    with pytest.raises(ValueError, match="plot_type"):
+        mma.evaluate_class_separation(
+            valid_y,
+            y_true_col="y_bin",
+            score_cols=["p_good"],
+            plot_type="violin",  # type: ignore[arg-type]
         )
 
 
@@ -340,9 +374,10 @@ def test_live_export_feature_importance_pareto_and_pdp(tmp_path: Path) -> None:
     assert not res.importance_df.empty
     assert len(res.saved_paths) >= 2
 
-    # Smoke check unsupported linear/mock estimator without importances
+    # Exercise linear coef_ estimator as well as missing-importance rejection.
     ridge = Ridge().fit(X, y)
-    assert hasattr(ridge, "coef_")
+    ridge_res = mma.export_feature_importance_pareto(ridge, feature_names=list(X.columns))
+    assert not ridge_res.importance_df.empty
     no_imp = SimpleNamespace(predict=lambda z: z)
     with pytest.raises(ValueError, match="feature_importances_"):
         mma.export_feature_importance_pareto(no_imp, feature_names=list(X.columns))
@@ -380,3 +415,157 @@ def test_live_cli_residuals_roundtrip(tmp_path: Path) -> None:
     assert summary["n_units"] == 10
     assert any(Path(p).is_file() for p in summary["saved_paths"])
     assert sys.version_info >= (3, 12)
+
+
+@pytest.mark.skipif(
+    not mma.is_model_metrics_available(),
+    reason="optional model-metrics package not installed",
+)
+def test_live_upstream_import_leaves_builtins_help_untouched() -> None:
+    original_help = builtins.help
+    mod = importlib.import_module("model_metrics")
+    importlib.reload(mod)
+    assert builtins.help is original_help
+
+
+def _make_multimodel_binary_frame(n_per_group: int = 30) -> pd.DataFrame:
+    rng = np.random.default_rng(31)
+    estates = ["CONUS_A", "CONUS_B", "GOES_C"]
+    rows: list[dict[str, object]] = []
+    idx = 0
+    for estate in estates:
+        for _ in range(n_per_group):
+            signal = float(rng.normal(0.0, 1.0))
+            p_true = float(1.0 / (1.0 + np.exp(-signal)))
+            y = int(rng.uniform() < p_true)
+            p_m1 = float(np.clip(1.0 / (1.0 + np.exp(-(signal + 0.1 * y))), 0.02, 0.98))
+            p_m2 = float(np.clip(1.0 / (1.0 + np.exp(-(0.6 * signal))), 0.02, 0.98))
+            p_m3 = float(np.clip(0.5 + 0.15 * np.tanh(signal), 0.02, 0.98))
+            rows.append(
+                {
+                    "split": "validation",
+                    "family": f"fam_{idx:03d}",
+                    "estate": estate,
+                    "y_bin": y,
+                    "score_cnn": p_m1,
+                    "score_gbdt": p_m2,
+                    "score_base": p_m3,
+                }
+            )
+            idx += 1
+    return pd.DataFrame(rows)
+
+
+@pytest.mark.skipif(
+    not mma.is_model_metrics_available(),
+    reason="optional model-metrics package not installed",
+)
+def test_live_summarize_binary_calibration() -> None:
+    df = _make_multimodel_binary_frame(30)
+    res = mma.summarize_binary_calibration(
+        df,
+        y_true_col="y_bin",
+        score_cols=["score_cnn", "score_gbdt"],
+        model_names=["CNN", "GBDT"],
+        dedup_unit="family",
+    )
+    assert res.exploratory_only is True
+    assert res.n_units == 90
+    metric_names = set(res.table["Metrics"].astype(str))
+    assert {"CITL", "Calibration Slope", "ICI", "Emax"}.issubset(metric_names)
+
+
+@pytest.mark.skipif(
+    not mma.is_model_metrics_available(),
+    reason="optional model-metrics package not installed",
+)
+def test_live_evaluate_subgroup_forest(tmp_path: Path) -> None:
+    df = _make_multimodel_binary_frame(30)
+    res = mma.evaluate_subgroup_forest(
+        df,
+        y_true_col="y_bin",
+        score_cols=["score_cnn", "score_gbdt"],
+        group_col="estate",
+        model_names=["CNN", "GBDT"],
+        metric="auc",
+        out_dir=tmp_path,
+        stem="sub_forest",
+    )
+    assert plt.get_fignums() == []
+    assert {"Group", "Estimate", "CI Lower", "CI Upper"}.issubset(res.table.columns)
+    assert any(p.suffix == ".png" and p.is_file() for p in res.saved_paths)
+
+
+@pytest.mark.skipif(
+    not mma.is_model_metrics_available(),
+    reason="optional model-metrics package not installed",
+)
+def test_live_compare_models_delong_heatmap(tmp_path: Path) -> None:
+    df = _make_multimodel_binary_frame(30)
+    res = mma.compare_models_delong_heatmap(
+        df,
+        y_true_col="y_bin",
+        score_cols=["score_cnn", "score_gbdt", "score_base"],
+        model_names=["CNN", "GBDT", "Baseline"],
+        p_adjust="holm",
+        out_dir=tmp_path,
+        stem="delong_hm",
+    )
+    assert plt.get_fignums() == []
+    assert res.exploratory_only is True
+    assert len(res.table) == 3
+    assert any(p.suffix == ".png" and p.is_file() for p in res.saved_paths)
+
+
+@pytest.mark.skipif(
+    not mma.is_model_metrics_available(),
+    reason="optional model-metrics package not installed",
+)
+def test_live_evaluate_class_separation(tmp_path: Path) -> None:
+    df = _make_multimodel_binary_frame(30)
+    res = mma.evaluate_class_separation(
+        df,
+        y_true_col="y_bin",
+        score_cols=["score_cnn", "score_gbdt"],
+        model_names=["CNN", "GBDT"],
+        plot_type="kde",
+        out_dir=tmp_path,
+        stem="cls_sep",
+    )
+    assert plt.get_fignums() == []
+    assert len(res.table) == 2
+    assert any(p.suffix == ".png" and p.is_file() for p in res.saved_paths)
+
+
+@pytest.mark.skipif(
+    not mma.is_model_metrics_available(),
+    reason="optional model-metrics package not installed",
+)
+def test_live_cli_funnel_emits_exploratory_metadata(tmp_path: Path) -> None:
+    csv_path = tmp_path / "val_funnel.csv"
+    _make_multimodel_binary_frame(20).to_csv(csv_path, index=False)
+    out_dir = tmp_path / "funnel_out"
+    rc = mma.main(
+        [
+            "funnel",
+            "--input",
+            str(csv_path),
+            "--group-col",
+            "estate",
+            "--y-col",
+            "y_bin",
+            "--p-col",
+            "score_cnn",
+            "--min-volume",
+            "5",
+            "--out-dir",
+            str(out_dir),
+        ]
+    )
+    assert rc == 0
+    summary_text = (out_dir / "violation_funnel_summary.json").read_text(encoding="utf-8")
+    summary = json.loads(summary_text)
+    assert summary["exploratory_only"] is True
+    assert "confirm" in summary["note"].lower()
+    assert len(summary["groups"]) == 3
+    assert (out_dir / "violation_funnel_groups.csv").is_file()
