@@ -22,5 +22,6 @@ artifacts/
 .idea/
 .pixi/
 
-# Keep exported notebook PDFs if a global gitignore excludes *.pdf
+# Keep exported notebook & root overview PDFs if a global gitignore excludes *.pdf
 !notebooks/pdf/*.pdf
+!TerraRoute_Project_Overview.pdf
