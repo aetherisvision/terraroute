@@ -31,7 +31,7 @@ All expansion experiments freeze a **fresh append-only held-out manifest** first
 
 ### 3. Three-Wave Publication Split & Engine Integration Seam (`terraroute.advisor.v1`)
 
-1. **Wave 1 — Paper 1 (AMS *Artificial Intelligence for the Earth Systems*, AIES):** Core ML routing, non-vacuous conformal risk control (**H3**), covariate-shift applicability envelope (**H4**), and scalar cross-projection + GEO/LEO swath generalization (**H6a**).
+1. **Wave 1 — Paper 1 (AMS *Artificial Intelligence for the Earth Systems*, AIES):** Core ML routing, non-vacuous conformal risk control (**H3**), covariate-shift applicability envelope (**H4**), Earth-relative vector wind rotation (`uvRelativeToGrid = 1`), continuous radiative/surface energy fluxes (`HRRR` fluxes + `NASA CERES SYN1deg`), `MUR SST`, and cross-projection (`MRMS`, `IMERG`, `Stage IV`, `HRRR`) + geostationary satellite (`GOES-18/19 ABI`) generalization (**H6a**).
 2. **Wave 2 — Paper 2 (EGU *Geoscientific Model Development*, GMD, *TerraRoute v1.0* + Zenodo DOI):** Full six-class MIT-licensed software, ~22 horizontal/scattered operators, weight-matrix diagnostics, blind **CERFACS/MIRA** benchmarks (**H6b**), latency/RAM profiling, and the engine-agnostic **`terraroute.advisor.v1`** ranking + immutable forecast-before-score ledger seam (advisor ranks risk; downstream host engine registries retain execution licensing authority).
 3. **Wave 3 — *TerraRoute v2.0* (Post-GMD 4D Horizon):** Vertical column remapping, temporal axis resampling/aggregation, and multi-satellite GEO/LEO compositing + parallax uncertainty fusion.
 
