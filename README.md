@@ -8,7 +8,7 @@ This repository holds the standalone public open-source TerraRoute package, froz
 
 ## Next Plans: Taking TerraRoute to Omni-Parity, Publication & Engine Integration
 
-Before wiring a pinned `terraroute v1.0` release into downstream regridding engines such as Aetheris Vision's Omni Gridder, we are expanding TerraRoute along an **Omni-Parity Zenith Roadmap** (see [`docs/ZENITH_ROADMAP.md`](docs/ZENITH_ROADMAP.md) for the full technical specification). No GitHub issues are filed yet; this section defines the scientific and architectural scope so upcoming work decomposes cleanly for human contributors and autonomous agent-fleet lanes.
+Before wiring a pinned `terraroute v1.0` release into downstream regridding engines such as Aetheris Vision's Omni Gridder, we are expanding TerraRoute along an **Omni-Parity Zenith Roadmap** (see [`PROJECT_OVERVIEW.md`](PROJECT_OVERVIEW.md) / [`TerraRoute_Project_Overview.pdf`](TerraRoute_Project_Overview.pdf) for the visual guide & checklist, and [`docs/ZENITH_ROADMAP.md`](docs/ZENITH_ROADMAP.md) for the full technical specification). Wave 1 (AMS *AIES*) is decomposed into **12 tracked GitHub issues (`#8`–`#19`)**, isolating work cleanly across disjoint module families for human contributors and future autonomous agent-fleet lanes.
 
 ### 1. Confirmatory Hypothesis Zenith (H1–H6 on a Fresh Held-Out Set)
 
@@ -31,7 +31,7 @@ All expansion experiments freeze a **fresh append-only held-out manifest** first
 
 ### 3. Three-Wave Publication Split & Engine Integration Seam (`terraroute.advisor.v1`)
 
-1. **Wave 1 — Paper 1 (AMS *Artificial Intelligence for the Earth Systems*, AIES):** Core ML routing, non-vacuous conformal risk control (**H3**), covariate-shift applicability envelope (**H4**), Earth-relative vector wind rotation (`uvRelativeToGrid = 1`), continuous radiative/surface energy fluxes (`HRRR` fluxes + `NASA CERES SYN1deg`), `MUR SST`, and cross-projection (`MRMS`, `IMERG`, `Stage IV`, `HRRR`) + geostationary satellite (`GOES-18/19 ABI`) generalization (**H6a**).
+1. **Wave 1 — Paper 1 (AMS *Artificial Intelligence for the Earth Systems*, AIES):** Core ML routing, non-vacuous selective conformal risk control (**H3**), covariance-aware OOD & label-shift applicability envelope (**H4**), Earth-relative vector wind rotation (`uvRelativeToGrid = 1`) and ocean surface winds (`CCMP V3.1`), continuous radiative/surface energy fluxes (`HRRR` fluxes + `NASA CERES SYN1deg`), `MUR SST v4.1`, cross-projection (`MRMS`, `IMERG V07`, `Stage IV`, `HRRR`) + satellite (`GOES-18/19 ABI`, `VIIRS`) generalization (**H6a**), and independent global + multi-state in-situ verification (`OK`, `W. TX`, `NY`, `KY` Mesonets; `NOAA ISD/METAR`, `GHCN-Daily`, ocean buoys).
 2. **Wave 2 — Paper 2 (EGU *Geoscientific Model Development*, GMD, *TerraRoute v1.0* + Zenodo DOI):** Full six-class MIT-licensed software, ~22 horizontal/scattered operators, weight-matrix diagnostics, blind **CERFACS/MIRA** benchmarks (**H6b**), latency/RAM profiling, and the engine-agnostic **`terraroute.advisor.v1`** ranking + immutable forecast-before-score ledger seam (advisor ranks risk; downstream host engine registries retain execution licensing authority).
 3. **Wave 3 — *TerraRoute v2.0* (Post-GMD 4D Horizon):** Vertical column remapping, temporal axis resampling/aggregation, and multi-satellite GEO/LEO compositing + parallax uncertainty fusion.
 

@@ -1,9 +1,9 @@
 # TerraRoute Zenith Roadmap: Omni-Parity Across Projections, Satellites, Data Types, and Regridding Techniques
 
-**Status:** Planned (no GitHub issues created yet; ready for roadmap review and fleet issue authoring)  
+**Status:** Wave 1 scoped across tracked GitHub issues (`#8`–`#19`); baseline Capstone holdout remains frozen  
 **Target Venues:** *Artificial Intelligence for the Earth Systems* (AIES, AMS) & *Geoscientific Model Development* (GMD, EGU)  
 **Downstream Integration Target:** Engine-agnostic `terraroute.advisor.v1` contract for production regridding engines such as Omni Gridder  
-**Updated:** December 10, 2026 (8:30 PM CST)
+**Updated:** December 14, 2026 (9:05 AM CST)
 
 ---
 
@@ -229,7 +229,7 @@ Every dataset enters under strict `HoldoutGuard` spatial, temporal, and paramete
 | **NOAA HRRR & CCMP V3.1** | `vector` ($u, v$ m/s) & `flux_extensive` (surface energy fluxes) | LCC (`3 km`, `uvRelativeToGrid = 1`) & `0.25 deg` lat-lon | Grid-relative wind rotation prior to coarsening; tropical/extratropical peak wind vs. calm eye; LCC surface heat/radiative fluxes | Vector RMSE, peak speed ratio, angular direction error, `GridRelative` guard, surface energy conservation | 1–2 |
 | **CORDEX / LAEA / Equal-Earth** | `smooth_intensive`, `flux_extensive` | Rotated Pole (`EUR-11`), LAEA (`EPSG:3035`), Equal-Earth (`EPSG:8857`) | Cross-projection regional climate and European grid distortion tests | Projection Jacobian, datum-sphere vs. WGS-84 mismatch tests | 2 |
 | **HEALPix Estates (`RING` / `NESTED`)** | `smooth_intensive`, `flux_extensive`, `cell_total` | HEALPix (`nside` 16–512) | `ud_grade` vs. `bilinear_healpix` vs. chordal & boundary-densified `healpix_conservative` | Chordal area defect ($\sim 10\%$ polar cap) vs. densified convergence | 2 |
-| **ASOS / Oklahoma Mesonet Stations** | `smooth_intensive`, `vector` | `PointList` (irregular station network) | `idw`, `cressman`, `barnes`, `ordinary_kriging`, `rbf` onto regional target grids + model-to-station extraction | Station convexity gap, clustered weighting bias, kriging variance comparison | 2 |
+| **Multi-State US Mesonets & Global In-Situ Stations (ISD / METAR / GHCN-Daily / Ocean Buoys)** | `smooth_intensive`, `extensive_flux_rate`, `vector` | `PointList` (irregular global & regional station/buoy networks) | `idw`, `cressman`, `barnes`, `ordinary_kriging`, `rbf` onto regional/global grids + model-to-station extraction | Independent ground truth across US states (OK, W. TX, NY, KY), global Köppen climate zones, & oceans (`NDBC`/`TAO`/`GDP`); separates representativeness mismatch from numerical error | 1–2 |
 | **Cell-Total Grids (EDGAR-style / Analytic)** | `cell_total` (mass/emissions per cell) | Multi-resolution rectilinear & projected | Verifies mass sum conservation $\sum X_i$ and deterministic refusal of unweighted density averaging | Global & local total-mass conservation error | 2 |
 | **CERFACS & MIRA (External Blind)** | Scalar & Flux benchmarks | Spherical, FV3 cubed-sphere, MPAS/ICON icosahedral | Zero-shot blind external transfer across community ESMF/SCRIP/UGRID benchmarks | ESMF `Mesh` operators; predictions SHA-256-hashed **before** opening external tables | 2 |
 
@@ -275,7 +275,17 @@ To operate TerraRoute as a continually reliable preflight advisor across expandi
 
 ## 12. Sequenced Milestones (M0–M7) & Disjoint Agent-Fleet Architecture
 
-> **Issue Authoring Status:** **No GitHub issues have been created yet.** Once this expanded Omni-Parity roadmap is approved, each milestone decomposes into `lane-task.yml` issues scoped to exactly one disjoint path family below so autonomous lanes execute in parallel without path conflicts.
+> **Issue Authoring Status:** Wave 1 (AMS AIES) is decomposed into **12 tracked GitHub issues (`#8`–`#19`)**, each scoped cleanly to one disjoint path family below (without applying `ready` until registered in a fleet roster) and paired with the plain-English [`PROJECT_OVERVIEW.md`](../PROJECT_OVERVIEW.md) and [`TerraRoute_Project_Overview.pdf`](../TerraRoute_Project_Overview.pdf).
+
+### Wave-1 AIES Methodological Safeguards (Built into `#8`–`#19`)
+
+1. **Global & Multi-State Independent Validation (`#14`):** Replaces Tier-B product-overlap self-reference alone with independent ground truth across multi-state US Mesonets (Oklahoma, West Texas, New York, Kentucky), global land stations (`NOAA ISD / Global Hourly METAR/ASOS` and `GHCN-Daily`), and global marine buoys/drifters (`NDBC`, `TAO/TRITON/PIRATA/RAMA`, `GDP`), separating point-to-cell representativeness variance from numerical regridding error.
+2. **Selective Risk & Conditional Coverage (`#15`):** Tracks both marginal Conformal Risk Control `P(execute and violate) <= alpha` and selective risk among executed actions `P(violate | execute)`, checked across quantity classes, error scales, and geographies to eliminate H3 vacuous bounds.
+3. **Spatial-Temporal Anti-Leakage Cross-Validation (`#8`):** Replaces random temporal draws across continuous 2020–2025 synoptic sequences with spatial-region block and temporal-gap splits.
+4. **Covariate covariance & Label-Shift OOD Detection (`#17`):** Replaces isotropic Euclidean k-NN with correlated Mahalanobis + Energy OOD scoring (`H4`), isolating temporal drift markers and monitoring residual/exceedance rate shift.
+5. **Native Quantile Regression & Physics Conservation Priors (`#16`):** Trains quantile-loss `gradient_boosting` `(q10, q50, q90)` directly alongside mandatory conservative-method routing for `extensive_flux_rate` and vector-rotation priors for winds.
+6. **Compute Cost & Wall-Time Telemetry (`#9`, `#10`):** Records `wall_time_ms` and `peak_rss_mb` per operator plan so routing balances accuracy bounds against runtime cost.
+7. **Head-to-Head Ablation Benchmarks (`#17`):** Evaluates uncalibrated heuristic routing vs. pure physics rules vs. full calibrated TerraRoute under locked Holm-Bonferroni family tests.
 
 | Milestone | Scope & Exit Gate | Primary Workstream Families |
 |---|---|---|
