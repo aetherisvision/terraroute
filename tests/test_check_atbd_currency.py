@@ -178,6 +178,52 @@ class CheckAtbdCurrencyTests(unittest.TestCase):
             with self.assertRaises(currency.CurrencyError):
                 currency.normalize_rel_path(bad)
 
+    def test_audit_rejects_inline_escaping_and_non_canonical_citations(self) -> None:
+        """Inline-code citations cannot escape repo_root via '..' or external symlinks."""
+        with tempfile.TemporaryDirectory() as outer:
+            outer_path = Path(outer)
+            outside_file = outer_path / "outside.py"
+            outside_file.write_text("SECRET = 1\n", encoding="utf-8")
+
+            root = outer_path / "repo"
+            (root / "docs" / "atbd").mkdir(parents=True)
+            (root / "src").mkdir(parents=True)
+            (root / "src" / "escape_link.py").symlink_to(outside_file)
+            (root / "docs" / "atbd" / "README.md").write_text(
+                "# Escaping citations\n"
+                "- Dotdot escape: `src/../../outside.py`\n"
+                "- Non-canonical: `src/./inside.py`\n"
+                "- Symlink escape: `src/escape_link.py::SECRET`\n",
+                encoding="utf-8",
+            )
+
+            report = currency.audit_repository(root)
+            self.assertFalse(report.ok)
+            self.assertEqual(
+                report.missing_paths,
+                (
+                    "docs/atbd/README.md: non-canonical or escaping path (src/../../outside.py)",
+                    "docs/atbd/README.md: non-canonical or escaping path (src/./inside.py)",
+                    "docs/atbd/README.md: citation escapes repo (src/escape_link.py)",
+                ),
+            )
+            self.assertEqual(currency.main(["--repo-root", str(root), "--audit"]), 1)
+
+    def test_leading_dash_git_revisions_fail_closed(self) -> None:
+        """Leading-dash base or head revisions raise CurrencyError before git invocation."""
+        with self.assertRaisesRegex(currency.CurrencyError, "must not start with '-'"):
+            currency.changed_paths_from_git(_REPO_ROOT, "--output=/tmp/x", "HEAD")
+        with self.assertRaisesRegex(currency.CurrencyError, "must not start with '-'"):
+            currency.changed_paths_from_git(_REPO_ROOT, "HEAD", "-n")
+        self.assertEqual(
+            currency.main(["--repo-root", str(_REPO_ROOT), "--base=--bad-flag"]),
+            2,
+        )
+        self.assertEqual(
+            currency.main(["--repo-root", str(_REPO_ROOT), "--base", "HEAD", "--head=-bad"]),
+            2,
+        )
+
     def test_git_base_mode_end_to_end(self) -> None:
         """--base compares git commits and enforces the path-triggered rule."""
         with tempfile.TemporaryDirectory() as tmp:

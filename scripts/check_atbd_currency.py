@@ -241,17 +241,29 @@ def audit_repository(repo_root: Path, *, atbd_dir: str = ATBD_DIR) -> AuditRepor
             cited_path, symbol = _extract_token_citations(code_span)
             if cited_path is None:
                 continue
-            if cited_path not in checked_paths:
-                checked_paths.append(cited_path)
-            disk_path = root / cited_path
+            try:
+                canonical_cited = normalize_rel_path(cited_path)
+            except CurrencyError:
+                missing_paths.append(f"{md_rel}: non-canonical or escaping path ({cited_path})")
+                continue
+            disk_path = (root / canonical_cited).resolve()
+            try:
+                disk_path.relative_to(root)
+            except ValueError:
+                missing_paths.append(f"{md_rel}: citation escapes repo ({canonical_cited})")
+                continue
+            if canonical_cited not in checked_paths:
+                checked_paths.append(canonical_cited)
             if not disk_path.exists():
-                missing_paths.append(f"{md_rel}: {cited_path}")
+                missing_paths.append(f"{md_rel}: {canonical_cited}")
                 continue
             if symbol is not None:
-                citation_key = f"{cited_path}::{symbol}"
+                citation_key = f"{canonical_cited}::{symbol}"
                 if citation_key not in checked_symbols:
                     checked_symbols.append(citation_key)
-                if not cited_path.endswith(".py") or not python_symbol_exists(disk_path, symbol):
+                if not canonical_cited.endswith(".py") or not python_symbol_exists(
+                    disk_path, symbol
+                ):
                     missing_symbols.append(f"{md_rel}: {citation_key}")
 
     return AuditReport(
@@ -268,8 +280,10 @@ def changed_paths_from_git(repo_root: Path, base: str, head: str) -> tuple[str, 
     for label, rev in (("base", base), ("head", head)):
         if not rev:
             raise CurrencyError(f"git {label} revision is empty")
+        if rev.startswith("-"):
+            raise CurrencyError(f"git {label} revision must not start with '-': {rev!r}")
         probe = subprocess.run(
-            ["git", "cat-file", "-e", f"{rev}^{{commit}}"],
+            ["git", "cat-file", "-e", "--end-of-options", f"{rev}^{{commit}}"],
             cwd=repo_root,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.PIPE,
@@ -288,6 +302,7 @@ def changed_paths_from_git(repo_root: Path, base: str, head: str) -> tuple[str, 
             "--no-renames",
             "--diff-filter=ACDMRTUXB",
             "-z",
+            "--end-of-options",
             base,
             head,
             "--",
