@@ -303,3 +303,26 @@ statistics the first pass had not produced: the Tier A whole-family holdout
 (H3) and the Tier B H1 predicted-error statistic. No threshold, budget, or
 model changed for that pass. Full verdicts: `VERIFICATION_MAP.md` §12
 through §12.4; `ATBD.md` §11 and §11.6.
+
+## Ecosystem Integration Seam (`terraroute.advisor.v1`)
+
+As a standalone MIT-licensed package, TerraRoute is designed to plug **upstream** of deterministic Earth-system regridding engines and workflow orchestrators without coupling to any single host implementation.
+
+```mermaid
+flowchart LR
+    REQ["AdvisoryRequest<br/>Source/dst topology, CRS/datum, 6-class quantity,<br/>4 metric feature blocks, explicit tolerances"] --> VETO["Support & CRS/Datum<br/>Refusal Gate"]
+    VETO --> RANK["Calibrated Error Model +<br/>CQR 90% Upper Bound +<br/>OOD Applicability Envelope"]
+    RANK --> RESP["AdvisorResponse<br/>Ranked proposals + predicted_risk in [0,1]<br/>or decision = validate_first"]
+    RESP --> HOST["Host Engine Registry<br/>(sole execution-licensing authority)"]
+    RESP --> LEDGER["Immutable Forecast-Before-Score<br/>Ledger (model & cal SHA-256)"]
+    HOST -.->|"offline binary violation {0,1}"| LEDGER
+```
+
+Key contract invariants for host-engine adapters (planned as Wave 2 software work in `ZENITH_ROADMAP.md` §10):
+
+1. **Advisor ranks; host engine licenses.** Proposals returned by TerraRoute never authorize execution of an operator the host engine's own registry refuses or has not licensed.
+2. **Pre-execution inputs only.** `AdvisoryRequest` supplies source/destination geometry, CRS/datum metadata, vector frame indicators, bounds provenance, quantity class, pre-execution metric features (plus optional source field array and validity mask), pre-apply weight diagnostics, and explicit user tolerances - never the reference field.
+3. **`validate_first` preserves ranked context.** Rather than dropping candidate details on abstention, `terraroute.advisor.v1` returns `decision: "validate_first"` alongside ranked candidates, calibrated upper bounds, and `applicability_reasons` so the host or scientist can decide whether to validate interactively or refuse execution.
+4. **Probability-based Forecast-Before-Score ledger.** Every prediction records immutable `predicted_risk in [0, 1]`, `model_sha256`, `calibration_record_sha256`, and `predicted_at` *before* execution. Offline verification appends binary tolerance-violation outcomes `{0, 1}` with `measured_at >= predicted_at` for Brier and empirical-coverage drift monitoring; continuous ratios such as `rmse / tolerance` must not be substituted directly into the Brier monitor.
+5. **Incremental discrepancy vs. source error.** TerraRoute predicts the incremental discrepancy added by the grid transformation, which is physically distinct from propagating pre-existing source observational variance (`W Sigma W^T`). Host engines should expose those two quantities separately in output metadata.
+6. **MIT / GPL isolation.** Runtime advisory modules remain MIT-licensed with zero copyleft imports; reference engines run strictly as optional external benchmark subprocesses in isolated verification environments.

@@ -41,6 +41,27 @@ Workstreams are partitioned into **11 disjoint path families** in [`AGENTS.md`](
 
 ---
 
+## Ecosystem Architecture: Upstream Preflight Risk Advisor
+
+TerraRoute is designed to sit **upstream** of deterministic regridding engines (such as Omni Gridder or external Earth-system workflow orchestrators) as a calibrated, support-aware preflight transformation-risk advisor. It estimates **incremental discrepancy added by the transformation** - never total source observational error - and enforces one strict governance rule: **the advisor ranks risk; the host engine's registry retains sole execution-licensing authority.**
+
+```mermaid
+flowchart LR
+    IN["Pre-Execution Request<br/>Source dataset + target grid +<br/>candidate methods + explicit tolerances"] --> GATE["1. Spatial-Support &<br/>CRS/Datum Veto<br/>(6 quantity classes)"]
+    GATE --> FEAT["2. Pre-Execution Features<br/>4 metric-unit blocks<br/>(never reads reference)"]
+    FEAT --> CAL["3. Error Model, CQR<br/>90% Upper Bound &<br/>OOD Applicability Gate"]
+    CAL --> DEC{"4. Ranked Proposals<br/>or validate_first"}
+    DEC -->|"terraroute.advisor.v1"| HOST["Downstream Host Engine<br/>(e.g., Omni Gridder / workflow API)<br/>Registry licenses & executes operator"]
+    DEC -->|"prediction logged first"| LEDGER["Immutable Forecast-Before-Score<br/>Ledger (model & cal SHA-256)"]
+    HOST -.->|"offline verification<br/>(binary violation {0,1})"| LEDGER
+    LEDGER -.->|"Brier / coverage drift check"| CAL
+```
+
+- **Status:** The engine-agnostic `terraroute.advisor.v1` package module and lifecycle drift monitor are Wave 2 (*GMD*) deliverables; current Wave 1 (*AIES*) work focuses on the 4-regime scientific core and calibrated risk methodology.
+- **Details:** See [`docs/ARCHITECTURE.md#ecosystem-integration-seam-terrarouteadvisorv1`](docs/ARCHITECTURE.md#ecosystem-integration-seam-terrarouteadvisorv1) and [`docs/ZENITH_ROADMAP.md`](docs/ZENITH_ROADMAP.md).
+
+---
+
 ## Installation and Verification
 
 1. Clone the repository:
