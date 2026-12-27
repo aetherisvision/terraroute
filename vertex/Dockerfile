@@ -39,16 +39,18 @@ ENTRYPOINT ["/bin/bash"]
 
 FROM cpu AS gpu
 
-# Overlay CUDA-enabled PyTorch into the locked Pixi env without altering pixi.lock.
-# Uses uv from its official image (pip is intentionally absent from pixi.lock).
-# TORCH_VERSION matches pixi.lock linux-64 entry (2.15.0); run_job.sh switches to
+# Overlay CUDA 12.6 PyTorch (compatible with Vertex AI T4 host drivers) into the
+# locked Pixi env without altering pixi.lock. Uses uv from its official image (pip
+# is intentionally absent from pixi.lock). Do NOT pass --extra-index-url PyPI, or
+# uv will silently pull CUDA 13.x wheels from PyPI. run_job.sh switches to
 # `pixi run --frozen --no-install` when TERRAROUTE_GPU=1 so CUDA wheels stay intact.
-ARG TORCH_CUDA_INDEX="https://download.pytorch.org/whl/cu124"
-ARG TORCH_VERSION="2.15.0"
+ARG TORCH_CUDA_INDEX="https://download.pytorch.org/whl/cu126"
+ARG TORCH_VERSION="2.14.1+cu126"
 ENV TERRAROUTE_GPU=1
 COPY --from=ghcr.io/astral-sh/uv:0.6.14 /uv /usr/local/bin/uv
 RUN uv pip install --python /app/.pixi/envs/default/bin/python \
       --no-cache --reinstall-package torch \
       --index-url "${TORCH_CUDA_INDEX}" \
-      --extra-index-url "https://pypi.org/simple" \
-      "torch==${TORCH_VERSION}"
+      "torch==${TORCH_VERSION}" \
+    && /app/.pixi/envs/default/bin/python -c \
+      "import torch; print(torch.__version__, torch.version.cuda); assert torch.version.cuda and torch.version.cuda.startswith('12.'), f'Unexpected CUDA: {torch.version.cuda}'"
