@@ -16,7 +16,6 @@ TEAL = "#0F766E"
 AMBER = "#B45309"
 SLATE = "#475569"
 BORDER = "#CBD5E1"
-BG_LIGHT = "#F8FAFC"
 BG_BLUE = "#EFF6FF"
 BG_TEAL = "#F0FDFA"
 BG_AMBER = "#FFFBEB"
@@ -37,7 +36,7 @@ def _add_card(
     edgecolor: str = NAVY,
     header_color: str = NAVY,
     title_size: float = 10.5,
-    body_size: float = 8.6,
+    body_size: float = 8.4,
     header_h: float = 4.6,
 ) -> None:
     box = FancyBboxPatch(
@@ -133,7 +132,7 @@ def make_executive_overview(out_path: Path) -> None:
         50,
         49.8,
         (
-            "Before moving weather, wind, energy, or satellite maps to a new grid, "
+            "Before moving weather, wind, energy, or ocean maps to a new grid, "
             "TerraRoute predicts error and blocks unsafe shortcuts."
         ),
         ha="center",
@@ -149,22 +148,22 @@ def make_executive_overview(out_path: Path) -> None:
         11.0,
         28.0,
         34.0,
-        "1. Diverse Earth Data Inputs",
+        "1. Focused 4-Regime Inputs",
         [
-            "Grid & Sensor Geometries:",
+            "Grid Geometries & Directions:",
             "• Lat-Lon, LCC (HRRR), Polar (Stage IV)",
-            "• Geostationary (GOES-18/19) & VIIRS",
+            "• Coarsening (2x/4x/8x) & refinement",
             "",
-            "Six Physical Quantities:",
-            "• Rainfall rates & soil/humidity bounds",
-            "• 10m vector winds (Earth-relative)",
-            "• Radiative & turbulent energy fluxes",
-            "• High-res coastal SST & radiances",
+            "Physical Quantity Classes:",
+            "• Analytic Tier A v2 (exact cell truth)",
+            "• Precipitation flux (MRMS, Stage IV)",
+            "• 10m Earth-rotated winds & DSWRF",
+            "• Coastal smooth SST (MUR v4.1)",
         ],
         facecolor=BG_BLUE,
         edgecolor=BLUE,
         header_color=BLUE,
-        body_size=8.7,
+        body_size=8.6,
     )
 
     _add_card(
@@ -176,19 +175,19 @@ def make_executive_overview(out_path: Path) -> None:
         "2. TerraRoute Risk Advisor",
         [
             "Four Automated Preflight Checks:",
-            "• Check out-of-distribution envelope",
-            "  (Mahalanobis + Energy OOD detector)",
-            "• Estimate added regridding error for",
-            "  nearest, bilinear, conservative & vector",
-            "• Compute calibrated conformal upper",
-            "  error bound (selective risk <= alpha)",
-            "• Weigh runtime speed vs. safety margin",
-            "  to Execute Best Method or Abstain",
+            "• Regularized OOD applicability gate",
+            "  (Ledoit-Wolf + ensemble spread)",
+            "• Predict added error for nearest,",
+            "  bilinear, bicubic/patch, conservative",
+            "• Split family CQR + LTT/RCPS bound",
+            "  (NRMSE scale, lambda >= 0)",
+            "• Weigh accuracy vs. conservation",
+            "  & compute to Execute or Abstain",
         ],
         facecolor=BG_TEAL,
         edgecolor=TEAL,
         header_color=TEAL,
-        body_size=8.7,
+        body_size=8.6,
     )
 
     _add_card(
@@ -200,19 +199,19 @@ def make_executive_overview(out_path: Path) -> None:
         "3. Verified Scientific Outcomes",
         [
             "Trusted Decision Support:",
-            "• Execute fast method when bound is safe",
+            "• Execute safe budget-feasible method",
             "• Flag 'Validate First' on sharp fronts,",
-            "  severe storms, or unseen regimes",
+            "  unrotated winds, or OOD regimes",
             "",
-            "Global Independent Ground Truth:",
-            "• Multi-state US Mesonets (OK, TX, NY, KY)",
-            "• Global land stations (ISD, METAR, GHCN)",
-            "• Global marine buoys & drifters (SST/wind)",
+            "Open Public-Domain Checks:",
+            "• Cross-resolution (1 km -> 4 km)",
+            "• USDA ARS Micronets (sub-grid var.)",
+            "• NOAA USCRN & SURFRAD (DSWRF)",
         ],
         facecolor=BG_AMBER,
         edgecolor=AMBER,
         header_color=AMBER,
-        body_size=8.7,
+        body_size=8.6,
     )
 
     _arrow(ax, 30.8, 28.0, 35.7, 28.0, color=NAVY, lw=2.2)
@@ -233,13 +232,13 @@ def make_executive_overview(out_path: Path) -> None:
         50,
         5.1,
         (
-            "Project Goal: Expand USD Capstone baseline (72,616 cases; H1 & H2 confirmed) "
+            "Project Goal: Expand Study 1 baseline (72,616 cases; H1 & H2 confirmed) "
             "-> Wave 1 AMS AIES Paper\n"
-            "-> Wave 2 EGU GMD + Pinned Downstream Engine Integration"
+            "-> Wave 2 EGU GMD (Satellites, Lifecycle, Meshes & Engine Integration)"
         ),
         ha="center",
         va="center",
-        fontsize=8.6,
+        fontsize=8.5,
         fontweight="bold",
         linespacing=1.35,
         color=NAVY,
@@ -261,7 +260,7 @@ def make_technical_architecture(out_path: Path) -> None:
     ax.text(
         50,
         61.2,
-        "TerraRoute Technical Architecture: Wave-1 Expansion Pipeline",
+        "TerraRoute Technical Architecture: Wave-1 Hardened Pipeline",
         ha="center",
         va="center",
         fontsize=15.0,
@@ -273,12 +272,12 @@ def make_technical_architecture(out_path: Path) -> None:
         50,
         58.0,
         (
-            "Schema 0.8 Data Contract, Projection/Vector/Satellite Operators, "
-            "Calibrated Conformal Routing, & Global Validation"
+            "Schema 0.8 Coarsening & Refinement, NCEP Datum/Vector Operators, "
+            "Valid Split Conformal Routing, & Vertex Spot Compute"
         ),
         ha="center",
         va="center",
-        fontsize=9.8,
+        fontsize=9.6,
         color=SLATE,
         family="DejaVu Sans",
     )
@@ -291,18 +290,18 @@ def make_technical_architecture(out_path: Path) -> None:
         24.5,
         "A. Grids & Operators",
         [
-            "• Lat-Lon regular grids",
-            "• HRRR 3 km LCC + Vector",
-            "  Rotation (uvRelativeToGrid)",
+            "• Lat-Lon, HRRR 3 km LCC",
             "• Stage IV Polar Stereographic",
-            "• GOES ABI fixed-grid & CTH",
-            "  parallax + VIIRS swaths",
-            "• Wall-time & RSS telemetry",
+            "• +nadgrids=@null (<1 m datum)",
+            "• uvRelativeToGrid=1 rotation",
+            "• nearest, bilinear, bicubic/",
+            "  patch, conservative",
+            "• FRACAREA / DESTAREA masks",
         ],
         facecolor=BG_BLUE,
         edgecolor=BLUE,
         header_color=BLUE,
-        body_size=8.2,
+        body_size=8.1,
     )
 
     _add_card(
@@ -311,20 +310,20 @@ def make_technical_architecture(out_path: Path) -> None:
         29.5,
         21.5,
         24.5,
-        "B. Schema 0.8 & Features",
+        "B. Schema 0.8 & Storage",
         [
-            "• 6 quantity classes (fluxes,",
-            "  winds, bounded, smooth,",
-            "  discrete, radiances)",
-            "• Circular angle + vorticity /",
-            "  divergence invariants",
-            "• Stationary physical vs.",
-            "  temporal drift features",
+            "• 6 unified classes: smooth,",
+            "  flux_extensive, cell_total,",
+            "  bounded, categorical, vector",
+            "• Coarsening (2x/4x/8x) +",
+            "  refinement + scale_src NRMSE",
+            "• Sharded Zarr / Parquet",
+            "  (<500 GCS objects/estate)",
         ],
         facecolor=BG_SLATE,
         edgecolor=NAVY,
         header_color=NAVY,
-        body_size=8.2,
+        body_size=8.1,
     )
 
     _add_card(
@@ -335,18 +334,18 @@ def make_technical_architecture(out_path: Path) -> None:
         24.5,
         "C. Models & Calibration",
         [
-            "• Quantile GBDT (q10/q50/q90)",
-            "  + physics conservation priors",
-            "• Cross-fitted Mondrian CQR",
-            "• Marginal CRC + conditional",
-            "  selective risk P(viol | exec)",
-            "• Mahalanobis + Energy OOD",
-            "• model_metrics primary eval",
+            "• Quantile GBDT + T4 CNN",
+            "  (multi-channel, cosine LR)",
+            "• Constraint-aware H1 regret",
+            "• Split family CQR (K >= 30)",
+            "• LTT/RCPS selective risk",
+            "• Ledoit-Wolf Mahalanobis +",
+            "  ensemble spread OOD gate",
         ],
         facecolor=BG_TEAL,
         edgecolor=TEAL,
         header_color=TEAL,
-        body_size=8.2,
+        body_size=8.1,
     )
 
     _add_card(
@@ -355,20 +354,20 @@ def make_technical_architecture(out_path: Path) -> None:
         29.5,
         21.5,
         24.5,
-        "D. Output & Lifecycle",
+        "D. Output & Compute",
         [
-            "• Preflight plan recommendation",
-            "  or 'Validate First' abstention",
-            "• Versioned Drift Store",
-            "  (PSI / KS / Wasserstein)",
-            "• Champion vs. Challenger",
-            "  shadow gate + rollback",
-            "• Immutable forecast ledger",
+            "• Execute best feasible plan",
+            "  or 'Validate First' abstain",
+            "• Wall-time & RSS telemetry",
+            "• Isolated Cloud Build Pixi CI",
+            "• Vertex AI Spot (CPU / T4)",
+            "• Exploratory model_metrics",
+            "• Cluster-bootstrap Holm tests",
         ],
         facecolor=BG_AMBER,
         edgecolor=AMBER,
         header_color=AMBER,
-        body_size=8.2,
+        body_size=8.1,
     )
 
     _arrow(ax, 23.8, 41.8, 26.2, 41.8, color=NAVY)
@@ -381,12 +380,12 @@ def make_technical_architecture(out_path: Path) -> None:
         3.0,
         46.0,
         21.8,
-        "E. Preregistration & Anti-Leakage Protocol (Holdout Guard)",
+        "E. Two-Stage Freeze & Anti-Leakage (Holdout Guard)",
         [
-            "• Spatial-region blocking & temporal gap splits (2020-2025 sequences)",
-            "• Locked Holm-Bonferroni H1-H6a tolerances before test evaluation",
-            "• Frozen Capstone baseline (data/holdout/ & data/confirmatory/) untouched",
-            "• Ablations: Uncalibrated Heuristic vs. Physics Rule vs. Calibrated Advisor",
+            "• E0 freezes holdout blocks (>= 400 km, >= 7-day gap) before any fetch",
+            "• E4b freezes NRMSE tolerances & Holm-Bonferroni rules post-validation",
+            "• Frozen Study 1 baseline (data/holdout/ & data/confirmatory/) untouched",
+            "• Ablations: Fixed vs. Physics Rule vs. Geostat vs. ML vs. Calibrated",
         ],
         facecolor=WHITE,
         edgecolor=SLATE,
@@ -400,12 +399,12 @@ def make_technical_architecture(out_path: Path) -> None:
         3.0,
         47.0,
         21.8,
-        "F. Three-Tier Ground Truth & Independent In-Situ Verification",
+        "F. Ground Truth & Public-Domain Sensitivity Checks",
         [
-            "• Tier A: Exact analytic manufactured cells + energy/vorticity closure",
-            "• Multi-State US Mesonets: OK, West TX, NY, KY (varied weather regimes)",
-            "• Global Land Stations: NOAA ISD / METAR / ASOS & GHCN-Daily gauges",
-            "• Global Ocean Truth: NDBC, TAO/PIRATA/RAMA & GDP drifters (split err.)",
+            "• Tier A v2: Exact analytic cell averages, flux & rotated vector closure",
+            "• Cross-resolution support matching: 1 km MRMS -> 4 km Stage IV",
+            "• USDA ARS Micronets: Dense sub-grid clusters (intra-cell variance)",
+            "• NOAA USCRN & SURFRAD (DSWRF): 100% public-domain Zenodo-safe data",
         ],
         facecolor=BG_BLUE,
         edgecolor=BLUE,
@@ -430,7 +429,7 @@ def make_dataset_regimes_matrix(out_path: Path) -> None:
     ax.text(
         50,
         65.2,
-        "Dataset Expansion & Global Independent Validation Matrix",
+        "TerraRoute Dataset Scope & Public-Domain Validation Matrix",
         ha="center",
         va="center",
         fontsize=15.0,
@@ -442,8 +441,8 @@ def make_dataset_regimes_matrix(out_path: Path) -> None:
         50,
         62.1,
         (
-            "From Capstone Lat-Lon Precipitation to Multi-Projection Winds, Fluxes, "
-            "Satellites, Multi-State Mesonets & Global Stations"
+            "Focused 4-Regime Wave-1 Core (AMS AIES) with Coarsening & Refinement, "
+            "Plus Deferred Wave-2 Expansions (EGU GMD)"
         ),
         ha="center",
         va="center",
@@ -453,10 +452,10 @@ def make_dataset_regimes_matrix(out_path: Path) -> None:
     )
 
     columns = [
-        ("Physical Domain / Network", 2.0, 23.0),
+        ("Regime / Domain", 2.0, 23.0),
         ("Datasets & Variables", 25.5, 26.5),
-        ("Geometry & Special Challenges", 52.5, 25.5),
-        ("Wave & Independent Truth", 78.5, 19.5),
+        ("Geometry & Key Challenge", 52.5, 25.5),
+        ("Wave & Truth Layer", 78.5, 19.5),
     ]
 
     y_hdr = 54.0
@@ -487,45 +486,45 @@ def make_dataset_regimes_matrix(out_path: Path) -> None:
 
     rows = [
         (
-            "1. Precipitation Grids\n(Capstone -> Multi-Year)",
-            "MRMS (0.01 deg), IMERG V07 (0.1 deg),\nNCEP Stage IV (4 km Polar Stereo)",
-            "Zero-inflated heavy tails; extensive flux\nrates; 2020-2025 seasonal regimes",
-            "Wave 1 (AIES)\nGHCN + Mesonet gauges",
+            "1. Tier A v2 Analytic\n(Exact Closure Suite)",
+            "Synthetic smooth, flux_extensive,\nand rotated 2D vector fields",
+            "Lat-Lon, LCC, Polar Stereo; 2x/4x/8x\ncoarsening, refinement, shifted grids",
+            "Wave 1 (AIES #12)\nExact analytic truth",
             BG_BLUE,
         ),
         (
-            "2. Regional Vector Winds\n& Surface Energy Fluxes",
-            "NOAA HRRR 3 km 10m U/V winds,\nDSWRF, SHTFL, LHTFL fluxes",
-            "Lambert Conformal Conic (LCC);\nuvRelativeToGrid = 1 Earth rotation",
-            "Wave 1 (AIES)\nMulti-state Mesonets",
+            "2. Precipitation Flux\n(Multi-Year Stratified)",
+            "MRMS (0.01 deg CONUS) &\nNCEP Stage IV (4 km Polar Stereo)",
+            "Zero-inflated heavy tails; mass vs.\nNRMSE; +nadgrids=@null datum policy",
+            "Wave 1 (AIES #12)\n1 km -> 4 km + ARS",
             BG_TEAL,
         ),
         (
-            "3. Global Ocean Winds\n& Radiative Fluxes",
-            "RSS CCMP V3.1 0.25 deg winds;\nNASA CERES SYN1deg TOA/sfc flux",
-            "Antimeridian periodicity; continuous\nenergy balance closure errors",
-            "Wave 1 (AIES)\nGlobal buoys & drifters",
+            "3. Projected Winds &\nRadiative Energy Flux",
+            "NOAA HRRR 3 km (.idx byte-range):\n10m U/V winds & DSWRF flux",
+            "LCC grid-relative uvRelativeToGrid=1\nrotation; vorticity, div & KE ratio",
+            "Wave 1 (AIES #12)\nSURFRAD & closure",
             BG_BLUE,
         ),
         (
-            "4. Coastal SST &\nSatellite Imagery / Swaths",
-            "JPL MUR SST v4.1 (0.01 deg);\nGOES-18/19 ABI & VIIRS swaths",
-            "Land/coast masks, limb stretching,\nCTH parallax & bowtie footprint",
-            "Wave 1 (AIES)\nNDBC / GDP + sensors",
+            "4. Coastal Smooth\nIntensive SST",
+            "JPL MUR SST v4.1 (0.01 deg)\nvia Harmony regional subsets",
+            "4x/8x coarsening; coastal FRACAREA\nvs. DESTAREA; bicubic vs. bilinear",
+            "Wave 1 (AIES #13)\nSelf-consistent mask",
             BG_TEAL,
         ),
         (
-            "5. Multi-State US &\nGlobal In-Situ Truth",
-            "OK, W. TX, NY, KY Mesonets; Global\nNOAA ISD/METAR; GHCN-Daily; Buoys",
-            "Point-to-cell representativeness vs.\nregridding error; Köppen climate tags",
-            "Wave 1 Core Guard\nEliminates overlap bias",
+            "5. Public-Domain\nFederal Checks",
+            "USDA ARS Micronets (sub-grid),\nNOAA USCRN, NOAA SURFRAD",
+            "100% redistributable Zenodo-safe;\ndirect intra-cell variance checks",
+            "Wave 1 (AIES #14)\nUpper-bound checks",
             BG_AMBER,
         ),
         (
-            "6. Wave 2 Complex &\nGlobal Meshes (GMD)",
-            "HEALPix climate sims, MPAS/UGRID,\nNLCD categorical, CORDEX, ASOS/PointList",
-            "Icosphere/unstructured duals, mode\nremapping, kriging & spectral truth",
-            "Wave 2 (GMD)\nZenodo v1.0 & ONNX",
+            "6. Deferred Wave 2\n(GMD / Satellite)",
+            "GOES ABI parallax, VIIRS, CCMP,\nCERES, HEALPix, ESMF Mesh, lifecycle",
+            "Parallax folds, spherical meshes,\nkriging, drift/retrain MLOps (#18)",
+            "Wave 2 (GMD)\nIssues #11, #18",
             BG_SLATE,
         ),
     ]

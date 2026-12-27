@@ -1,0 +1,47 @@
+# Builds and pushes standalone Wave-1 Vertex AI runner images (cpu and optional gpu).
+# Usage:
+#   gcloud builds submit --project=av-terraroute-capstone --region=us-central1 \
+#     --config=cloudbuild/runner-image.yaml .
+options:
+  machineType: E2_HIGHCPU_8
+  logging: CLOUD_LOGGING_ONLY
+
+substitutions:
+  _IMAGE_REPO: us-central1-docker.pkg.dev/av-terraroute-capstone/terraroute-wave1/runner
+  _BUILD_GPU: "false"
+
+steps:
+  - id: pull-cache
+    name: gcr.io/cloud-builders/docker
+    entrypoint: bash
+    args:
+      - -c
+      - docker pull "${_IMAGE_REPO}:cpu" || true
+
+  - id: build-push-cpu
+    name: gcr.io/cloud-builders/docker
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        set -euo pipefail
+        docker build --target cpu --cache-from "${_IMAGE_REPO}:cpu" \
+          -t "${_IMAGE_REPO}:cpu" -f vertex/Dockerfile .
+        docker push "${_IMAGE_REPO}:cpu"
+
+  - id: build-push-gpu
+    name: gcr.io/cloud-builders/docker
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        set -euo pipefail
+        if [[ "${_BUILD_GPU}" == "true" ]]; then
+          docker build --target gpu --cache-from "${_IMAGE_REPO}:cpu" \
+            -t "${_IMAGE_REPO}:gpu" -f vertex/Dockerfile .
+          docker push "${_IMAGE_REPO}:gpu"
+        else
+          echo "Skipping GPU target (_BUILD_GPU=${_BUILD_GPU})."
+        fi
+
+timeout: 2400s

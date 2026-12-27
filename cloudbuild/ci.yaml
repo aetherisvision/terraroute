@@ -1,0 +1,58 @@
+# Isolated Cloud Build PR CI for aetherisvision/terraroute (runs in av-terraroute-capstone).
+# Standalone CI configuration; not connected to any external fleet automation.
+options:
+  machineType: E2_HIGHCPU_8
+  logging: CLOUD_LOGGING_ONLY
+
+substitutions:
+  _IMAGE_REPO: us-central1-docker.pkg.dev/av-terraroute-capstone/terraroute-wave1/runner
+
+steps:
+  - id: pull-cache
+    name: gcr.io/cloud-builders/docker
+    entrypoint: bash
+    args:
+      - -c
+      - docker pull "${_IMAGE_REPO}:cpu" || true
+
+  - id: build-cpu
+    name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - --target
+      - cpu
+      - --cache-from
+      - "${_IMAGE_REPO}:cpu"
+      - -t
+      - "${_IMAGE_REPO}:ci-${SHORT_SHA}"
+      - -f
+      - vertex/Dockerfile
+      - .
+
+  - id: lint-and-atbd
+    name: gcr.io/cloud-builders/docker
+    args:
+      - run
+      - --rm
+      - "${_IMAGE_REPO}:ci-${SHORT_SHA}"
+      - -c
+      - |
+        set -euo pipefail
+        pixi run --locked lint
+        pixi run --locked python scripts/check_atbd_currency.py --audit
+
+  - id: test-fast
+    name: gcr.io/cloud-builders/docker
+    args:
+      - run
+      - --rm
+      - -v
+      - /workspace/.git:/app/.git:ro
+      - "${_IMAGE_REPO}:ci-${SHORT_SHA}"
+      - -c
+      - |
+        set -euo pipefail
+        git config --global --add safe.directory /app
+        pixi run --locked test-fast
+
+timeout: 1800s
