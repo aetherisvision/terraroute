@@ -24,9 +24,9 @@ If an engineer picks a fast operator on a sharp storm front or an energy flux fi
 
 | Milestone | Scope & Status | Verified Outcome / Target |
 |---|---|---|
-| **USD AAI-590 Capstone Baseline** | **Completed & Frozen (Dec 3, 2026)** | **72,616 held-out cases** across **12,188 families**; **H1** ranking skill confirmed ($p = 0.0015$), **H2** calibration confirmed ($p = 0.020$); **H3** conformal bounds were overly cautious (inconclusive, $0.451$ Tier-A median CQR bound), and **H4** OOD shift remains untested. |
-| **Wave 1 — Paper 1 (AMS *AIES*)** | **Active Expansion (`#8`–`#19`)** | Fix H3 vacuous bounds, prove H4 OOD applicability, expand to **vector winds** (`HRRR` LCC with `uvRelativeToGrid = 1`, `CCMP V3.1`), **surface/TOA energy fluxes** (`DSWRF`, `SHTFL`, `LHTFL`, `CERES SYN1deg`), `MUR SST v4.1`, `Stage IV`, `GOES-18/19 ABI`, `VIIRS`, and **global + multi-state in-situ independent validation**. |
-| **Wave 2 — Paper 2 (EGU *GMD*)** | **Planned Follow-On (`Zenodo v1.0`)** | Complete Spherical **HEALPix**, unstructured **ESMF meshes**, spectral transforms, point/kriging operators, ONNX export, immutable forecast ledger, and production engine integration. |
+| **USD AAI-590 Capstone Baseline** | **Completed & Frozen (Dec 3, 2026)** | **72,616 held-out cases** across **12,188 families**; **H1** ranking skill confirmed ($p = 0.0015$), **H2** calibration confirmed ($p = 0.020$); **H3** inconclusive (Tier-A tolerances `0.02–0.10` sat far below `0.26–0.45` true median RMSE), **H4** OOD shift untested. |
+| **Wave 1 — Paper 1 (AMS *AIES*)** | **Hardened 4-Regime Core (`#8`–`#10`, `#12`–`#17`, `#19`)** | **Tier A v2** analytic + **MRMS / Stage IV** precip + **HRRR** LCC Earth-rotated winds & `DSWRF` + **MUR SST v4.1** across coarsening & refinement, 4 operators (`nearest`, `bilinear`, `bicubic/patch`, `conservative`), split family CQR + LTT/RCPS selective risk, Ledoit-Wolf Mahalanobis + spread OOD, and **public-domain federal** `ARS Micronets` / `USCRN` / `SURFRAD` checks. |
+| **Wave 2 — Paper 2 (EGU *GMD*)** | **Deferred Follow-On (`#11`, `#18`, `Zenodo v1.0`)** | `GOES-18/19 ABI` parallax & `VIIRS` swaths (`#11`), `CCMP V3.1`, `CERES SYN1deg`, `terraroute.lifecycle` (`#18`), HEALPix, unstructured ESMF meshes, spectral/kriging operators, ONNX export, and engine integration. |
 
 ---
 
@@ -38,10 +38,10 @@ Expanding TerraRoute from a two-product lat-lon capstone into an omni-projection
 
 ### Key Scientific Upgrades in Plain Language
 
-- **From Scalar Squares to Projected Grids, Vector Winds & Energy Fluxes:** Real weather models are rarely flat lat-lon boxes. NOAA's High-Resolution Rapid Refresh (**HRRR**) runs on a 3 km Lambert Conformal Conic grid whose 10-meter winds are aligned to grid axes (`uvRelativeToGrid = 1`) rather than true East/North; naive interpolation without Earth-relative rotation bends wind direction and corrupts vorticity. Surface energy fluxes (`DSWRF`, `SHTFL`, `LHTFL`, `CERES SYN1deg`) obey area conservation laws where bilinear smoothing breaks energy budgets.
-- **Quantity-Aware Data Contract (`Schema 0.8`):** Classifies every input strictly into one of six physical quantity types (`extensive_flux_rate`, `smooth_intensive`, `bounded_intensive`, `vector_2d`, `categorical_discrete`, `radiance_bt`), pairs physical shape descriptors cleanly apart from temporal drift variables, and records wall-clock runtime (`wall_time_ms`) and RAM (`peak_rss_mb`).
-- **Calibrated Routing + Cost-Aware Ties:** Native quantile-loss tree models estimate `(q10, q50, q90)` tails conditioned on physics priors. Cross-fitted Mondrian Conformal Risk Control tracks both marginal risk $\Pr(\text{execute and violate}) \le \alpha$ and selective risk among executed runs $\Pr(\text{violate} \mid \text{execute})$ so bounds stay informative instead of triggering near-total abstention.
-- **Model Evaluation with `model_metrics` & Versioned Lifecycle:** Primary classifier/calibration scoring uses Leon Shpaner's MIT-licensed `model_metrics` (`>=0.0.7a5`) under `[eval]` alongside a versioned drift store and champion-vs.-challenger shadow promotion harness (`terraroute.lifecycle`).
+- **From Scalar Squares to Projected Grids, Vector Winds & Energy Fluxes:** Real weather models are rarely flat lat-lon boxes. NOAA's High-Resolution Rapid Refresh (**HRRR**) runs on a 3 km Lambert Conformal Conic grid whose 10-meter winds align to grid axes (`uvRelativeToGrid = 1`) rather than true East/North; naive interpolation without Earth-relative rotation bends wind direction and corrupts vorticity. Both `HRRR` and `Stage IV` use NCEP's spherical-Earth datum (`+nadgrids=@null`), preventing an ~18.5 km coordinate shift against WGS-84.
+- **Quantity-Aware Data Contract (`Schema 0.8`):** Classifies every input strictly using the unified six-class enum (`smooth_intensive`, `flux_extensive`, `cell_total`, `bounded_fraction`, `categorical`, `vector`), lifts the Study 1 coarsening ban (`2x, 4x, 8x`), writes sharded Zarr/Parquet estates (<500 GCS objects), separates stationary physical features from temporal markers, and records `wall_time_ms` and `peak_rss_mb`.
+- **Calibrated Routing + Valid Selective Risk:** Native quantile-loss GBDT and CUDA T4-ready CNN models estimate `(q10, q50, q90)` tails under physics priors across `{nearest, bilinear, bicubic/patch, conservative}`. Strictly held-out family-grouped split CQR uses dimensionless `NRMSE` tolerances and LTT/RCPS Clopper-Pearson upper bounds ($\lambda \ge 0$) rather than invalid cross-fitted CRC.
+- **Isolated Cloud Execution & Diagnostics:** Heavy builds, Pixi CI (`cloudbuild/ci.yaml`), and Vertex AI Spot jobs (`vertex/submit_spot.py`) run strictly inside `av-terraroute-capstone` (`gs://av-terraroute-wave1-data`, `$200` budget alert). Exploratory validation diagnostics use `model_metrics` (`>=0.0.7a5`, `exploratory_only=True`) alongside whole-family cluster bootstrap + Holm-Bonferroni confirmatory inference.
 
 ---
 
@@ -61,42 +61,40 @@ Testing solely on Oklahoma Mesonet only measures mid-latitude Great Plains storm
 2. **Global Land Station Networks:** Cross-verify global land grids using **NOAA Integrated Surface Database (ISD) / Global Hourly METAR/ASOS** stations and **GHCN-Daily** precipitation gauges spanning tropics, subtropics, boreal forests, arid deserts, and coastal belts via Köppen-Geiger regime tags.
 3. **Global Ocean Buoys & Drifters:** Validate coastal **MUR SST v4.1** and **CCMP V3.1** ocean winds against **NDBC** moored buoys, equatorial **TAO/TRITON/PIRATA/RAMA** arrays, and **Global Drifter Program (GDP)** Lagrangian tracks—explicitly isolating point-to-cell representativeness variance from numerical regridding error.
 
-### Seven Scientific Safeguards Built Into Wave 1
+### Seven Hardened Scientific Safeguards Built Into Wave 1
 
-1. **Independent In-Situ Truth (`#14`):** Eliminates Tier-B product self-reference bias with point-to-cell mismatch decomposition.
-2. **Selective Risk Control (`#15`):** Audits $\Pr(\text{violate} \mid \text{execute})$ across quantity classes and geographies, preventing vacuous high-abstention passes.
-3. **Spatial-Temporal Anti-Leakage Splits (`#8`):** Enforces regional blocking and temporal gaps across continuous 2020–2025 synoptic sequences.
-4. **Covariance & Label-Shift OOD Gating (`#17`):** Replaces isotropic k-NN with correlated Mahalanobis + Energy OOD scoring and exceedance-rate shift detection.
-5. **Quantile GBDT & Physics Priors (`#16`):** Enforces energy/mass conservation on fluxes and Earth-relative rotation on winds.
-6. **Runtime & Memory Cost Telemetry (`#9`, `#10`):** Ties route decisions to accuracy bounds per millisecond of compute.
-7. **Head-to-Head Ablation Suite (`#17`):** Compares uncalibrated heuristics vs. pure physics rules vs. full calibrated TerraRoute under locked Holm-Bonferroni family tests.
+1. **Public-Domain Federal Sensitivity Checks (`#14`):** Replaces restricted state Mesonets and MUR-assimilated buoys with redistributable `USDA ARS Micronets` (dense sub-grid gauge clusters), `NOAA USCRN`, `NOAA SURFRAD`, and cross-resolution coarsening (`1 km MRMS -> 4 km Stage IV`).
+2. **Valid Split Conformal & Selective Risk (`#15`):** Replaces impossible Tier-A absolute tolerances and cross-fitted CRC with `NRMSE` tolerances, one-sided upper scores, split family-level CQR (`K_g >= 30`), and LTT/RCPS Clopper-Pearson upper bounds ($\lambda \ge 0$).
+3. **Two-Stage Anti-Leakage Freeze (`#8`):** Freezes E0 holdout blocks (`>= 400 km`, `>= 7-day` gap) before fetch, and freezes E4b preregistration tolerances only after dev/validation completes.
+4. **Regularized H4 OOD Gating (`#17`):** Replaces undefined Energy OOD and singular raw covariance with deterministic CRS/datum/vector vetoes, Ledoit-Wolf shrinkage Mahalanobis distance, and epistemic ensemble-spread gating.
+5. **Coarsening + `bicubic/patch` + Constraint-Aware H1 (`#9`, `#10`, `#16`):** Lifts the Study 1 coarsening ban so conservative vs. bilinear/bicubic rank reversals actually occur under budget-feasible H1 scoring.
+6. **Runtime, Datum & Sharded Storage Discipline (`#9`, `#10`, `#12`, `#13`):** Enforces `+nadgrids=@null` (`< 1 m`), logs `wall_time_ms`/`peak_rss_mb`, and writes sharded Zarr/Parquet estates (<500 GCS objects).
+7. **Head-to-Head Ablation Suite (`#17`):** Evaluates Fixed vs. Physics Rule vs. Geostatistical vs. Uncalibrated ML vs. Calibrated TerraRoute under paired family-cluster bootstrap + Holm-Bonferroni tests.
 
 ---
 
 ## 4. Roadmap Checklist (Baseline Done -> Tracked Wave-1 & Wave-2 Milestones)
 
 ### Foundation & Governance (Completed on `main`)
-- [x] Extract public open-source `terraroute` package and freeze USD Capstone holdout/confirmatory records (`72,616` cases) — PR `#1`
-- [x] Onboard project contributors (`denjcodes`, `vanbenschoten`, `lshpaner` / Leon Shpaner) and remove AI vendor-specific names — PR `#4`
-- [x] Integrate `model-metrics>=0.0.7a5` as optional `[eval]` primary evaluation toolkit (`numpy 2.5` / `pandas 3.1` compatible) — PR `#5`, PR `#6`
-- [x] Elevate NOAA HRRR LCC vector winds (`uvRelativeToGrid = 1`), HRRR/CERES surface energy fluxes, CCMP V3.1 ocean winds, and MUR SST v4.1 into Wave 1 (AMS AIES) — PR `#7`
-- [x] File all 12 Wave-1 `lane-task.yml`-formatted GitHub issues (`#8`–`#19`) with pairwise disjoint `Allowed paths` across workstream families
+- [x] Initial standalone public `terraroute` extraction, frozen Capstone baseline (`72,616` cases), and initial collaborator list — commit `e5c2885`
+- [x] Omni-Parity roadmap (`docs/ZENITH_ROADMAP.md`), generic AI disclosure, and contributor spelling fix (Leon Shpaner / `lshpaner`) — PR `#1`, PR `#4`
+- [x] Integrate `model-metrics>=0.0.7a5` as optional `[eval]` supplementary diagnostics (`numpy 2.5` / `pandas 3.1` compatible) — PR `#5`, PR `#6`
+- [x] Phase 0–5 ATBD supplement & path-triggered currency audit (`scripts/check_atbd_currency.py`) — PR `#21`
+- [x] Hardened Wave-1 4-regime scope, `main` ruleset, GCP IAM remediation, `gs://av-terraroute-wave1-data` + `$200` budget cap, and isolated Cloud Build CI / Vertex AI Spot runner — PR `#23` (pending merge)
 
-### Wave 1 — AMS *AIES* Publication Track (`#8`–`#19`)
-- [ ] **T1 (`holdout-prereg`):** Preregister Wave-1 AIES amendment, paired dataset splits, and spatial-temporal block CV — [Issue #8](https://github.com/aetherisvision/terraroute/issues/8)
-- [ ] **T2 (`features-contract`):** Extend Schema `0.8` data contract with 6 quantity classes, vector curl/divergence features, temporal drift split, and cost telemetry — [Issue #9](https://github.com/aetherisvision/terraroute/issues/9)
-- [ ] **T3 (`operators-projected`):** Add NOAA HRRR Lambert Conformal Conic + Stage IV Polar Stereographic operators and `uvRelativeToGrid = 1` Earth-relative vector wind rotation — [Issue #10](https://github.com/aetherisvision/terraroute/issues/10)
-- [ ] **T4 (`operators-satellite`):** Add GOES-18/19 ABI geostationary fixed-grid, cloud-top parallax shift, and VIIRS polar swath operators — [Issue #11](https://github.com/aetherisvision/terraroute/issues/11)
-- [ ] **T5 (`estates-ingest`):** Ingest multi-year (2020–2025) MRMS, IMERG V07, NCEP Stage IV, and NOAA HRRR 10-m winds & fluxes — [Issue #12](https://github.com/aetherisvision/terraroute/issues/12)
-- [ ] **T6 (`estates-ingest`):** Ingest CCMP V3.1 ocean winds, NASA CERES SYN1deg fluxes, MUR SST v4.1, GOES ABI, and VIIRS swaths — [Issue #13](https://github.com/aetherisvision/terraroute/issues/13)
-- [ ] **T7 (`estates-ingest`):** Build global & multi-state US in-situ independent validation (OK, W. TX, NY, KY Mesonets; NOAA ISD/METAR; GHCN-Daily gauges; NDBC/TAO/GDP ocean buoys) — [Issue #14](https://github.com/aetherisvision/terraroute/issues/14)
-- [ ] **T8 (`models-calibration`):** Eliminate H3 vacuous bounds via cross-fitted Mondrian CQR and selective risk (`P(violate | execute)`) gates — [Issue #15](https://github.com/aetherisvision/terraroute/issues/15)
-- [ ] **T9 (`models-calibration`):** Upgrade quantile-loss GBDT & physics-aware cost-constrained models evaluated via `model_metrics` — [Issue #16](https://github.com/aetherisvision/terraroute/issues/16)
-- [ ] **T10 (`envelope-benchmarks`):** Upgrade H4 envelope to Mahalanobis + Energy OOD, label-shift monitoring, and head-to-head ablation benchmarks — [Issue #17](https://github.com/aetherisvision/terraroute/issues/17)
-- [ ] **T11 (`lifecycle-mlops`):** Implement versioned drift store and champion-challenger automated retraining harness under `terraroute.lifecycle` — [Issue #18](https://github.com/aetherisvision/terraroute/issues/18)
-- [ ] **T12 (`docs-manuscript`):** Author AMS AIES manuscript sections, multi-region in-situ validation tables, and open-science reproducibility bundle — [Issue #19](https://github.com/aetherisvision/terraroute/issues/19)
+### Wave 1 — AMS *AIES* Publication Track (10 Active Hardened Issues)
+- [ ] **T1 (`holdout-prereg`):** E0 holdout manifest freeze (`>= 400 km` blocks, `>= 7-day` gap) + E4b post-validation preregistration — [Issue #8](https://github.com/aetherisvision/terraroute/issues/8)
+- [ ] **T2 (`features-contract`):** Schema `0.8`, coarsening support, unified 6-class enum, `scale_src` NRMSE, sharded Zarr/Parquet `EstateWriter` — [Issue #9](https://github.com/aetherisvision/terraroute/issues/9)
+- [ ] **T3 (`operators-projected`):** Projected LCC/Polar Stereo, `bicubic`/`patch`, `FRACAREA`/`DESTAREA`, `+nadgrids=@null`, HRRR vector wind rotation — [Issue #10](https://github.com/aetherisvision/terraroute/issues/10)
+- [ ] **T5 (`estates-ingest`):** Tier A v2 analytic suite + stratified `MRMS`, `Stage IV`, and `HRRR` `.idx` byte-range winds/`DSWRF` — [Issue #12](https://github.com/aetherisvision/terraroute/issues/12)
+- [ ] **T6 (`estates-ingest`):** `JPL MUR SST v4.1` coastal/frontal Harmony regional subsets (`4x`/`8x` coarsening + refinement) — [Issue #13](https://github.com/aetherisvision/terraroute/issues/13)
+- [ ] **T7 (`estates-ingest`):** Public-domain federal sensitivity checks (`USDA ARS Micronets`, `NOAA USCRN`, `NOAA SURFRAD`) + cross-resolution coarsening — [Issue #14](https://github.com/aetherisvision/terraroute/issues/14)
+- [ ] **T8 (`models-calibration`):** Fix H3 via `NRMSE` tolerances, one-sided split family CQR (`K_g >= 30`), and LTT/RCPS selective risk (`lambda >= 0`) — [Issue #15](https://github.com/aetherisvision/terraroute/issues/15)
+- [ ] **T9 (`models-calibration`):** Quantile GBDT, CUDA T4-ready `cnn.py`, constraint-aware H1 regret, exploratory `model_metrics` — [Issue #16](https://github.com/aetherisvision/terraroute/issues/16)
+- [ ] **T10 (`envelope-benchmarks`):** Ledoit-Wolf Mahalanobis + ensemble-spread H4 OOD gate & head-to-head ablation suite — [Issue #17](https://github.com/aetherisvision/terraroute/issues/17)
+- [ ] **T12 (`docs-manuscript`):** AMS *AIES* manuscript (`ametsocV6.1.cls`), public-domain tables, and Zenodo DOI bundle — [Issue #19](https://github.com/aetherisvision/terraroute/issues/19)
 
-### Wave 2 — EGU *GMD* & Production Engine Integration (Follow-On)
-- [ ] Add Spherical **HEALPix** (`ud_grade`, chordal vs. densified conservative), unstructured **ESMF meshes**, spherical harmonics, and scattered kriging/RBF operators (`operators-spherical-scattered`)
-- [ ] Add categorical land-cover mode remapping (`NLCD` / `ESA WorldCover`), regional `CORDEX` climate projections, and blind external benchmark comparisons (`CERFACS`, `MIRA`)
-- [ ] Freeze `terraroute v1.0` ONNX/JSON bundle with immutable `terraroute.advisor.v1` contract, mint Zenodo DOI archive, and wire into downstream regridding engines
+### Wave 2 — EGU *GMD* & Deferred Follow-On
+- [ ] `GOES-18/19 ABI` fixed-grid/parallax & `VIIRS` polar swaths (`operators-satellite`) — [Issue #11](https://github.com/aetherisvision/terraroute/issues/11)
+- [ ] Versioned drift store & champion-challenger retraining harness (`lifecycle-mlops`; resolve PR `#2` defects post-Schema `0.8`) — [Issue #18](https://github.com/aetherisvision/terraroute/issues/18)
+- [ ] `CCMP V3.1`, `CERES SYN1deg`, Spherical **HEALPix**, unstructured **ESMF meshes**, scattered kriging/RBF, blind **CERFACS/MIRA**, and `terraroute.advisor.v1` ONNX integration

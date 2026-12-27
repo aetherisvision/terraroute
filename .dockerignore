@@ -1,0 +1,16 @@
+.git
+.pixi
+.venv
+__pycache__
+**/__pycache__
+*.py[cod]
+.pytest_cache
+.ruff_cache
+.mypy_cache
+runs/
+artifacts/
+*.ckpt
+*.pt
+*.pkl
+.DS_Store
+TerraRoute_Project_Overview.pdf
