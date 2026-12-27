@@ -2,6 +2,8 @@
 
 **Version 1.7, 2026-11-08**
 
+> **Phases 0 to 5 Supplement and Currency Audit:** Historical Version 1.7 below covers the September 2026 development study and Phase 0 to Phase 2 operators and estates. For the complete Phase 0 through Phase 5 theoretical record (including Phase 3 baselines and models, Phase 4 CQR and conformal risk-control calibration, Phase 5 preregistered confirmatory evaluation, and audited scope boundaries), see [`docs/atbd/README.md`](atbd/README.md). Citation integrity and path-triggered ATBD currency are verified by `scripts/check_atbd_currency.py`.
+
 Prepared for the TerraRoute capstone project (AAI-590, University of San
 Diego). Companion documents: `README.md` (project summary and
 reproduction commands), `docs/ARCHITECTURE.md` (data flow and component
