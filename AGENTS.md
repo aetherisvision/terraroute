@@ -58,7 +58,9 @@ Keep Python code compatible with the Ruff configuration in `pyproject.toml` (100
 
 ## Repository Discipline
 
+- **Local git identity:** `user.name = "Aetheris Vision"`, `user.email = "marston@aetherisvision.com"`.
+- **Remote:** `git@github-business:aetherisvision/terraroute.git` (SSH only).
 - Use feature branches and pull requests; never push unreviewed changes directly to `main`.
-- Do not commit secrets, tokens, credentials, or large binary run artifacts (`runs/`, `artifacts/`).
+- Do not commit secrets, tokens, credentials, private client data, local workstation paths, or large binary run artifacts (`runs/`, `artifacts/`).
 - **MIT/GPL License Isolation:** Never import or link GPL packages (e.g., `healpy`, `cdo`) inside MIT `src/terraroute/`; invoke GPL reference tools strictly as optional external benchmark subprocesses in isolated verification environments.
 - Preserve existing scientific records, frozen checksums, and docstrings unrelated to a change.

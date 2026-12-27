@@ -19,10 +19,10 @@ module notes defer to it. Companions: [ARCHITECTURE.md](ARCHITECTURE.md)
 2. **Each increment ends done**: full test suite green, Fable doctrine
    review passed, VERIFICATION_MAP/ARCHITECTURE synced, this file's
    status updated. Small increments; no half-open long-running branches.
-3. **Build roles** (standing doctrine): Codex implements well-specified
-   increments in an isolated worktree; Claude designs contracts,
-   independently re-verifies (full diff read + suite), and integrates;
-   Fable gates. Author ≠ gate.
+3. **Build roles** (standing doctrine): builder agents implement well-specified
+   increments in an isolated worktree; orchestrator and review agents design
+   contracts, independently re-verify (full diff read + suite), and integrate;
+   reviewer gates. Author ≠ gate.
 4. 🔒 marks a **Marston-only gate** — never crossed automatically.
 5. **Nothing is pushed** and no PR is updated without Marston's explicit
    ask; commits stay local.
@@ -558,7 +558,7 @@ round-trip.
 ### M5 — Report + packaging support
 
 - **Marston authors all narrative and discussion** (graded individual
-  coursework). Claude/Codex support figures, tables, and the
+  coursework). AI agents support figures, tables, and the
   reproducibility appendix — never narrative.
 - NeurIPS Paper Checklist + GMD Code & Data Availability appendices
   (two distinct standards, both completed).
