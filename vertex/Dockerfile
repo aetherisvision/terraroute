@@ -1,4 +1,4 @@
-# Standalone TerraRoute Wave-1 runner image (detached from archived capstone repo).
+# Standalone TerraRoute Wave-1 runner image.
 # Multi-target build:
 #   cpu -> Pixi locked environment (ESMF/xESMF/Pyresample + CPU-only PyTorch + tests)
 #   gpu -> Extends cpu with CUDA PyTorch wheels for NVIDIA T4 Vertex AI CNN jobs
@@ -14,12 +14,15 @@ ENV DEBIAN_FRONTEND=noninteractive \
     OPENBLAS_NUM_THREADS=1 \
     MKL_NUM_THREADS=1
 
+ARG PIXI_VERSION="v0.87.0"
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates \
       curl \
       git \
     && rm -rf /var/lib/apt/lists/* \
-    && curl -fsSL https://pixi.sh/install.sh | sh \
+    && mkdir -p /opt/pixi/bin \
+    && curl -fsSL "https://github.com/prefix-dev/pixi/releases/download/${PIXI_VERSION}/pixi-x86_64-unknown-linux-musl.tar.gz" \
+       | tar -xz -C /opt/pixi/bin pixi \
     && pixi --version
 
 WORKDIR /app
@@ -37,8 +40,15 @@ ENTRYPOINT ["/bin/bash"]
 FROM cpu AS gpu
 
 # Overlay CUDA-enabled PyTorch into the locked Pixi env without altering pixi.lock.
-# Requires Vertex AI NVIDIA_TESLA_T4 (or compatible CUDA >= 12.1 driver) at runtime.
+# Uses uv from its official image (pip is intentionally absent from pixi.lock).
+# TORCH_VERSION matches pixi.lock linux-64 entry (2.15.0); run_job.sh switches to
+# `pixi run --frozen --no-install` when TERRAROUTE_GPU=1 so CUDA wheels stay intact.
 ARG TORCH_CUDA_INDEX="https://download.pytorch.org/whl/cu124"
-RUN pixi run --no-lockfile-update python -m pip install --no-cache-dir --force-reinstall \
+ARG TORCH_VERSION="2.15.0"
+ENV TERRAROUTE_GPU=1
+COPY --from=ghcr.io/astral-sh/uv:0.6.14 /uv /usr/local/bin/uv
+RUN uv pip install --python /app/.pixi/envs/default/bin/python \
+      --no-cache --reinstall-package torch \
       --index-url "${TORCH_CUDA_INDEX}" \
-      torch
+      --extra-index-url "https://pypi.org/simple" \
+      "torch==${TORCH_VERSION}"

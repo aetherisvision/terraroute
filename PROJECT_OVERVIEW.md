@@ -1,7 +1,7 @@
 # TerraRoute Project Overview & Publication Roadmap
 
 **Simple Guide, Technical Architecture, Global Validation Scope & Tracked Issue Checklist**  
-*Aetheris Vision LLC · Standalone Public Expansion of the USD AAI-590 Capstone*  
+*Aetheris Vision LLC · Standalone Public Research Package & Publication Roadmap*  
 *Companion printable edition: [`TerraRoute_Project_Overview.pdf`](TerraRoute_Project_Overview.pdf) · Deep technical specification: [`docs/ZENITH_ROADMAP.md`](docs/ZENITH_ROADMAP.md)*
 
 ---
@@ -24,7 +24,7 @@ If an engineer picks a fast operator on a sharp storm front or an energy flux fi
 
 | Milestone | Scope & Status | Verified Outcome / Target |
 |---|---|---|
-| **USD AAI-590 Capstone Baseline** | **Completed & Frozen (Dec 3, 2026)** | **72,616 held-out cases** across **12,188 families**; **H1** ranking skill confirmed ($p = 0.0015$), **H2** calibration confirmed ($p = 0.020$); **H3** inconclusive (Tier-A tolerances `0.02–0.10` sat far below `0.26–0.45` true median RMSE), **H4** OOD shift untested. |
+| **Study 1 Baseline** | **Completed & Frozen (Dec 3, 2026)** | **72,616 held-out cases** across **12,188 families**; **H1** ranking skill confirmed ($p = 0.0015$), **H2** calibration confirmed ($p = 0.020$); **H3** inconclusive (Tier-A tolerances `0.02–0.10` sat far below `0.26–0.45` true median RMSE), **H4** OOD shift untested. |
 | **Wave 1 — Paper 1 (AMS *AIES*)** | **Hardened 4-Regime Core (`#8`–`#10`, `#12`–`#17`, `#19`)** | **Tier A v2** analytic + **MRMS / Stage IV** precip + **HRRR** LCC Earth-rotated winds & `DSWRF` + **MUR SST v4.1** across coarsening & refinement, 4 operators (`nearest`, `bilinear`, `bicubic/patch`, `conservative`), split family CQR + LTT/RCPS selective risk, Ledoit-Wolf Mahalanobis + spread OOD, and **public-domain federal** `ARS Micronets` / `USCRN` / `SURFRAD` checks. |
 | **Wave 2 — Paper 2 (EGU *GMD*)** | **Deferred Follow-On (`#11`, `#18`, `Zenodo v1.0`)** | `GOES-18/19 ABI` parallax & `VIIRS` swaths (`#11`), `CCMP V3.1`, `CERES SYN1deg`, `terraroute.lifecycle` (`#18`), HEALPix, unstructured ESMF meshes, spectral/kriging operators, ONNX export, and engine integration. |
 
@@ -32,7 +32,7 @@ If an engineer picks a fast operator on a sharp storm front or an energy flux fi
 
 ## 2. Low-Level Technical Architecture
 
-Expanding TerraRoute from a two-product lat-lon capstone into an omni-projection, multi-physics advisor requires coordinated upgrades across six layers—every module decomposed cleanly into non-overlapping code ownership lanes.
+Expanding TerraRoute from a two-product lat-lon baseline into an omni-projection, multi-physics advisor requires coordinated upgrades across six layers—every module decomposed cleanly into non-overlapping code ownership lanes.
 
 ![TerraRoute Technical Architecture](docs/figures/technical_architecture.png)
 
@@ -45,21 +45,19 @@ Expanding TerraRoute from a two-product lat-lon capstone into an omni-projection
 
 ---
 
-## 3. Global Dataset & Independent Ground-Truth Strategy
+## 3. Focused Dataset & Public-Domain Federal Verification Strategy
 
-In the original capstone, Tier B validation compared remapped radar/satellite precipitation (`MRMS` and `IMERG`) against coarse overlapped grid references—creating a methodological risk that two gridded products share smoothing assumptions rather than matching true weather on the ground.
-
-**Wave 1 solves that directly through multi-state US and global independent in-situ ground truth**, paired across diverse climate regimes:
+In Study 1, Tier B validation compared remapped radar/satellite precipitation (`MRMS` and `IMERG`) against coarse overlapped grid references—creating a methodological risk that two gridded products share smoothing assumptions rather than matching true weather on the ground. **Wave 1 addresses this cleanly without violating open-data redistribution licenses:**
 
 ![Dataset Expansion and Global Independent Validation Matrix](docs/figures/dataset_regimes_matrix.png)
 
-### Why Multi-State & Global Verification Matters
+### Why Public-Domain Federal Networks Replace Restricted Mesonets
 
-Testing solely on Oklahoma Mesonet only measures mid-latitude Great Plains storms over relatively gentle terrain. TerraRoute Wave 1 expands verification across geographically distinct weather regimes:
+Restricted state Mesonet DUAs (Oklahoma, New York, Kentucky, West Texas) prohibit third-party Zenodo archiving, and `MUR SST v4.1` assimilates `NDBC`/`TAO`/`GDP` buoys. Wave 1 restricts all real-world sensitivity checks to **100% public-domain, redistributable federal archives** paired with cross-resolution coarsening:
 
-1. **Multi-State US Mesonets:** Pair Oklahoma Mesonet with **West Texas Mesonet** (arid high-plains drylines), **New York State Mesonet** (lake-effect snow, coastal storms, complex terrain), **Kentucky Mesonet** (Appalachian ridges and humid valleys), and regional Mesonet aggregates so operator rankings are stress-tested across contrasting orography and moisture profiles.
-2. **Global Land Station Networks:** Cross-verify global land grids using **NOAA Integrated Surface Database (ISD) / Global Hourly METAR/ASOS** stations and **GHCN-Daily** precipitation gauges spanning tropics, subtropics, boreal forests, arid deserts, and coastal belts via Köppen-Geiger regime tags.
-3. **Global Ocean Buoys & Drifters:** Validate coastal **MUR SST v4.1** and **CCMP V3.1** ocean winds against **NDBC** moored buoys, equatorial **TAO/TRITON/PIRATA/RAMA** arrays, and **Global Drifter Program (GDP)** Lagrangian tracks—explicitly isolating point-to-cell representativeness variance from numerical regridding error.
+1. **Cross-Resolution Support Matching:** Coarsen `1 km MRMS` directly onto `4 km NCEP Stage IV` target support so numerical regridding error is evaluated without product-to-gauge double-penalty bias.
+2. **`USDA ARS Micronets` (Dense Sub-Grid Gauge Clusters):** Multiple gauges inside a single Stage IV/MRMS cell measure intra-cell representativeness variance directly—rather than attempting an unidentifiable single-gauge error decomposition.
+3. **`NOAA USCRN` & `NOAA SURFRAD` (`DSWRF`):** Anonymous, public-domain reference observations providing strictly support-matched / upper-bound physical realism checks alongside radiative flux comparisons.
 
 ### Seven Hardened Scientific Safeguards Built Into Wave 1
 
@@ -76,11 +74,11 @@ Testing solely on Oklahoma Mesonet only measures mid-latitude Great Plains storm
 ## 4. Roadmap Checklist (Baseline Done -> Tracked Wave-1 & Wave-2 Milestones)
 
 ### Foundation & Governance (Completed on `main`)
-- [x] Initial standalone public `terraroute` extraction, frozen Capstone baseline (`72,616` cases), and initial collaborator list — commit `e5c2885`
+- [x] Initial standalone public `terraroute` release, frozen Study 1 baseline (`72,616` cases), and initial repository setup — commit `e5c2885`
 - [x] Omni-Parity roadmap (`docs/ZENITH_ROADMAP.md`), generic AI disclosure, and contributor spelling fix (Leon Shpaner / `lshpaner`) — PR `#1`, PR `#4`
 - [x] Integrate `model-metrics>=0.0.7a5` as optional `[eval]` supplementary diagnostics (`numpy 2.5` / `pandas 3.1` compatible) — PR `#5`, PR `#6`
 - [x] Phase 0–5 ATBD supplement & path-triggered currency audit (`scripts/check_atbd_currency.py`) — PR `#21`
-- [x] Hardened Wave-1 4-regime scope, `main` ruleset, GCP IAM remediation, `gs://av-terraroute-wave1-data` + `$200` budget cap, and isolated Cloud Build CI / Vertex AI Spot runner — PR `#23` (pending merge)
+- [x] Hardened Wave-1 4-regime scope, `main` ruleset, GCP IAM remediation, `gs://av-terraroute-wave1-data` + `$200` budget cap, and isolated Cloud Build CI / Vertex AI Spot runner — PR `#23`
 
 ### Wave 1 — AMS *AIES* Publication Track (10 Active Hardened Issues)
 - [ ] **T1 (`holdout-prereg`):** E0 holdout manifest freeze (`>= 400 km` blocks, `>= 7-day` gap) + E4b post-validation preregistration — [Issue #8](https://github.com/aetherisvision/terraroute/issues/8)

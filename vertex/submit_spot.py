@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import subprocess
 import tempfile
 from pathlib import Path
@@ -27,8 +28,8 @@ DEFAULT_BUCKET = "gs://av-terraroute-wave1-data"
 
 
 def build_job_spec(args: argparse.Namespace) -> dict:
-    if args.max_hours <= 0 or args.max_hours > 24:
-        raise ValueError("--max-hours must be between 0.1 and 24")
+    if not math.isfinite(args.max_hours) or args.max_hours < 0.1 or args.max_hours > 24:
+        raise ValueError("--max-hours must be a finite number between 0.1 and 24")
 
     machine_type = args.machine_type
     image_uri = args.image

@@ -17,4 +17,7 @@ echo "Starting TerraRoute Wave-1 job at $(date -u +%Y-%m-%dT%H:%M:%SZ)"
 echo "Bucket: ${TERRAROUTE_WAVE1_BUCKET}"
 echo "Command: $*"
 
+if [[ "${TERRAROUTE_GPU:-0}" == "1" ]]; then
+  exec pixi run --frozen --no-install "$@"
+fi
 exec pixi run --locked "$@"

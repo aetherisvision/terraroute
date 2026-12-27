@@ -13,4 +13,9 @@ artifacts/
 *.pt
 *.pkl
 .DS_Store
+.env
+.env.*
+*.pem
+*.key
+credentials*.json
 TerraRoute_Project_Overview.pdf
