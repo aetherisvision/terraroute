@@ -46,10 +46,13 @@ steps:
     args:
       - run
       - --rm
+      - -v
+      - /workspace/.git:/app/.git:ro
       - "${_IMAGE_REPO}:ci-${SHORT_SHA}"
       - -c
       - |
         set -euo pipefail
+        git config --global --add safe.directory /app
         pixi run --locked test-fast
 
 timeout: 1800s
