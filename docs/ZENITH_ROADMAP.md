@@ -275,7 +275,7 @@ To operate TerraRoute as a continually reliable preflight advisor across expandi
 
 ## 12. Sequenced Milestones (M0–M7) & Disjoint Agent-Fleet Architecture
 
-> **Issue Authoring Status (Updated Dec 27, 2026):** Wave 1 (AMS *AIES*) is hardened around a **4-regime core across 10 active GitHub issues (`#8`–`#10`, `#12`–`#17`, `#19`)**, while satellite parallax (`#11`) and lifecycle MLOps (`#18`) are deferred to Wave 2 (*GMD*). `terraroute` stays off the unattended Cloud Run fleet; CI and heavy workloads run on isolated Cloud Build and Vertex AI Spot compute in `av-terraroute-capstone`.
+> **Issue Authoring Status (Updated Dec 27, 2026):** Wave 1 (AMS *AIES*) is hardened around a **4-regime core across 10 active GitHub issues (`#8`–`#10`, `#12`–`#17`, `#19`)**, while satellite parallax (`#11`) and lifecycle MLOps (`#18`) are deferred to Wave 2 (*GMD*). `terraroute` stays off the unattended Cloud Run fleet; CI and heavy workloads run on isolated Cloud Build and Vertex AI Spot compute in `aetherisvision-terraroute`.
 
 ### Wave-1 AIES Methodological Safeguards (Hardened Dec 27, 2026)
 
