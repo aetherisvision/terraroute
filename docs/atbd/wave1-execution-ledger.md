@@ -1,0 +1,55 @@
+# Wave-1 Operational Execution Ledger (Stages E1 and E2–E4a)
+
+## 1. Purpose and Scope
+
+This ATBD supplement records the operational cloud execution pipeline, verified live-archive adaptations, pinned estate manifests, and pre-preregistration validation results for **Wave 1 (AMS *AIES*)** running in the dedicated GCP project `aetherisvision-terraroute` (`us-central1`, Artifact Registry `terraroute-wave1/runner`, Vertex AI Spot `n2-standard-16` / T4 GPU). Every Stage E1 and Stage E2–E4a run is strictly anchored to the frozen Stage E0 holdout manifest (`data/holdout/holdout-wave1.json`, SHA-256 `007924780b77b0775e42e2753e6877d2e14b91186b853878ba8564c4fce5904f`, verified in `docs/atbd/wave1-holdout-prereg.md`). No held-out rows are opened during Stages E1–E4a.
+
+---
+
+## 2. Stage E1 Estate Generation and Live-Archive Adaptations
+
+Stage E1 is executed by `scripts/run_wave1_e1.py::main` via `vertex/submit_spot.py::build_job_spec` and `vertex/run_job.sh`, writing sharded Schema `0.8` Parquet/HDF5 estates (`< 500` GCS objects per estate) to `gs://av-terraroute-wave1-data/estates/wave1/<regime>/` using stdlib HTTP uploads (`scripts/run_wave1_e1.py::upload_directory_to_gcs`) with a fresh GCE metadata OAuth2 access token (`scripts/run_wave1_e1.py::fetch_metadata_access_token`) requested immediately prior to upload so multi-hour runs never fail on the 60-minute token TTL.
+
+Three operational archive adaptations were verified against live 2020–2025 federal archives:
+
+1. **NCEP Stage IV daily `.tar` extraction (`scripts/run_wave1_e1.py::make_stage4_tar_opener`):** NOAA `water.noaa.gov` serves Stage IV source files as daily bundles (`ncep_stage_iv_source_files_YYYYMMDD.tar`) containing `conus_YYYYMMDD_24h.grb2` (from July 2020 onward) or gzipped GRIB1 `.grb.gz` (January–June 2020). The opener caches each daily `.tar` on local SSD, extracts the CONUS GRIB member as raw bytes, decompresses `.gz` members transparently, and lets `src/terraroute/data/products/hrrr_stage4.py::decode_stage4_grib2` fail closed on legacy pre-July-2020 GRIB1 payloads (`211 / 240` events ingested cleanly).
+2. **JPL MUR SST v4.1 exact-day CMR granule disambiguation (`scripts/run_wave1_e1.py::make_mur_cmr_opener`):** Because MUR SST daily granules span `21:00 UTC` (day $d - 1$) to `21:00 UTC` (day $d$), a full-day UTC CMR temporal query returns two consecutive overlapping granules. `make_mur_cmr_opener` selects the unique granule whose `title` prefix matches `YYYYMMDD`, achieving `180 / 180` (`0` skipped) NASA Harmony regional subsets authenticated via Secret Manager (`scripts/run_wave1_e1.py::fetch_secret_payload` -> `OG_SOURCE_NASA_EARTHDATA_TOKEN`).
+3. **NOAA HRRR `.idx` byte-range ingestion (`scripts/run_wave1_e1.py::run_hrrr`):** Pulls 10-m `UGRD`/`VGRD` (`uvRelativeToGrid = 1`) and `DSWRF` (`flux_extensive`) via coalesced HTTP byte ranges (`240 / 240` events, `0` skipped).
+
+### 2.1 Stage E1 GCS Estate Inventory (`gs://av-terraroute-wave1-data/estates/wave1/`)
+
+| Regime | Events Succeeded / Selected | Cases Written (Active / Dry-Flat) | Sharded GCS Objects | Estate `manifest.json` SHA-256 | Status |
+|---|---|---|---|---|---|
+| `hrrr` | `240 / 240` (`0` skipped) | `2,880` (`2,226` / `654`) | `50` | `76095244db020807c2a7416ec8429beffa820a523fa098281a249e006876bc20` | Complete |
+| `stage4` | `211 / 240` (`29` pre-GRIB2 skipped) | `1,266` (`779` / `487`) | `25` | `0ad7ee346441ebfd3d54fc20d7feb0ef18c55d24cb077cddbf4e119070b94a6a` | Complete |
+| `mrms` | `193 / 240` (`47` archive gaps) | `1,158` (`316` / `842`) | `24` | `a667b83d64e57fd50c3fc98f6bd62ff142bdaaab1228a84d2332569d13ee0a51` | Complete |
+| `mur-sst` | `180 / 180` (`0` skipped) | `720` (`3` coastal windows × `60` days) | `29` | `70143ee1c6cf422cb46802506d54fd47302eb54af1002a4d25c56fbe65dea906` | Complete |
+| `tier-a-v2` | `20,160` stratified analytic cases | Pending final upload (`wave1-e1-tier-a-v2-v2`) | `< 500` | Pending completion | Running |
+
+---
+
+## 3. Stage E2–E4a Training, Constrained Routing, and H4 Envelope Calibration
+
+Stage E2–E4a is executed by `scripts/run_wave1_e2_train.py::train_and_validate_regime` strictly on the `train` and `validation` splits loaded via `src/terraroute/study/features/frame.py::load_ladder_frame` (`include_schema_08_columns=True`):
+
+1. **Multi-seed Quantile GBDT (`src/terraroute/study/baselines/gradient_boosting.py::QuantileBoostedModel`):** Fits 3 seeds (`0, 1, 2`, `max_iter=200`) on `train` for `(q10, q50, q90)` of dimensionless `nrmse` (using pre-execution `scale_src`).
+2. **Physics-Prior Constrained H1 Routing (`src/terraroute/study/baselines/physics_rule.py::admissible_row_mask`, `src/terraroute/study/baselines/physics_rule.py::score_constrained_choice`):** Before picking `argmin q50`, physically inadmissible candidate rows (such as non-conservative operators on `flux_extensive` fields or unrotated scalar winds) are masked to `+\infty`. Validation H1 comparison is restricted to non-vacuous complete configs where both the GBDT choice and `src/terraroute/study/baselines/physics_rule.py::wave1_physics_rule` have scorable rows (excluding shifted `flux_extensive` configs whose vacuous `conservative` self-reference row is filtered by Schema `0.8`).
+3. **Train-Anchored `NRMSE` Tolerance Grids (`src/terraroute/study/calibration/tolerance_levels.py::wave1_nrmse_tolerance`):** Derived strictly from `train` split distributions for downstream Stage E4b preregistration locking.
+4. **3-Part H4 Applicability Envelope (`src/terraroute/study/envelope/ensemble_spread.py::ThreePartApplicabilityEnvelope`):** Calibrated on `train` + `validation` family blocks (`alpha = 0.10`) using deterministic CRS/datum/vector vetoes, Ledoit-Wolf shrinkage Mahalanobis distance, and multi-seed epistemic ensemble spread.
+
+### 3.1 Stage E2–E4a Validation Scoreboard (`gs://av-terraroute-wave1-data/models/wave1/`)
+
+| Regime | Train / Val Rows (Families) | Val Configs (`H1`) | Feasibility | Zero-Regret Rate (GBDT vs. Physics) | Mean Regret (GBDT vs. Physics) | Mean `NRMSE` (GBDT vs. Physics) | Recommended E4b `NRMSE` Tolerances |
+|---|---|---|---|---|---|---|---|
+| `hrrr` | `4,862 / 1,768` (`143 / 52`) | `572` | `100.0%` | `90.9%` vs. `77.3%` | `0.000277` vs. `0.04329` (`156x` lower) | `0.0606` vs. `0.1036` (`-41.5%`) | `[0.024, 0.20, 0.34]` |
+| `mur-sst` | `960 / 432` (`16 / 6`) | `144` | `100.0%` | `99.3%` vs. `50.0%` | `0.0000317` vs. `0.00757` (`239x` lower) | `0.0206` vs. `0.0281` (`-26.8%`) | `[0.0099, 0.032, 0.075]` |
+| `stage4` | `2,091 / 731` (`93 / 33`) | `215` | `100.0%` | `100.0%` vs. `100.0%` | `0.0` vs. `0.0` | `0.0765` vs. `0.0765` | `[0.0048, 0.21, 0.39]` |
+| `mrms` | `1,870 / 510` (`88 / 23`) | `150` | `100.0%` | `100.0%` vs. `100.0%` | `0.0` vs. `0.0` | `0.0430` vs. `0.0430` | `[0.05, 0.15, 0.30]` |
+
+---
+
+## 4. Automated Verification Witnesses
+
+- Offline Stage E1 runner tests: `tests/test_run_wave1_e1.py::test_stage4_tar_opener_extracts_conus_grib2`, `tests/test_run_wave1_e1.py::test_mur_cmr_opener_selects_exact_day_granule`, `tests/test_run_wave1_e1.py::test_tier_a_v2_cli_smoke_skip_upload`.
+- Offline Stage E2–E4a runner tests: `tests/test_run_wave1_e2_train.py::test_list_and_download_gcs_prefix_skips_pairs_by_default`, `tests/test_run_wave1_e2_train.py::test_end_to_end_e2_train_and_h4_envelope_offline`.
+- ATBD path and symbol integrity audit: `scripts/check_atbd_currency.py::audit_repository`.
