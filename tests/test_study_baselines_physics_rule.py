@@ -322,3 +322,155 @@ def test_score_refuses_two_rows_for_the_chosen_method_of_a_config():
 
     with pytest.raises(ValueError, match="rain-a"):
         pr.score_choice(frame, pr.fixed_method(frame, "bilinear"))
+
+
+def test_constrained_h1_regret_does_not_reward_non_conservative_smoothing_on_flux_extensive():
+    rows = [
+        ("flux-a", "flux_extensive", "nearest", 3.0, 0.20),
+        ("flux-a", "flux_extensive", "bilinear", 1.0, -0.15),
+        ("flux-a", "flux_extensive", "conservative", 1.5, 0.0),
+        ("flux-b", "flux_extensive", "nearest", 4.0, 0.25),
+        ("flux-b", "flux_extensive", "bilinear", 1.25, 0.12),
+        ("flux-b", "flux_extensive", "conservative", 2.0, 0.0),
+    ]
+    frame = _frame(rows)
+
+    cons_score = pr.score_constrained_choice(frame, pr.fixed_method(frame, "conservative"))
+    bilin_score = pr.score_constrained_choice(frame, pr.fixed_method(frame, "bilinear"))
+
+    assert cons_score["mean_regret"] == 0.0
+    assert cons_score["zero_regret_rate"] == 1.0
+    assert cons_score["feasible_choice_rate"] == 1.0
+    assert cons_score["infeasible_choice_rate"] == 0.0
+
+    # Non-conservative bilinear smoothing has lower raw RMSE but is physically inadmissible.
+    assert bilin_score["mean_regret"] > 0.0
+    assert bilin_score["zero_regret_rate"] == 0.0
+    assert bilin_score["feasible_choice_rate"] == 0.0
+    assert bilin_score["infeasible_choice_rate"] == 1.0
+
+    choice = pr.select_constrained_baseline(frame)
+    assert choice.name == "physics_rule"
+    assert choice.scores["physics_rule"]["mean_regret"] == 0.0
+    assert choice.scores["fixed_bilinear"]["mean_regret"] > 0.0
+
+
+def test_constrained_h1_regret_refuses_unrotated_vectors_categorical_and_bounds():
+    keys = pd.DataFrame(
+        {
+            "config_id": [
+                "wind-1",
+                "wind-1",
+                "wind-1",
+                "lc-1",
+                "lc-1",
+                "ice-1",
+                "ice-1",
+            ],
+            "family": ["f-wind"] * 3 + ["f-lc"] * 2 + ["f-ice"] * 2,
+            "split": ["validation"] * 7,
+        }
+    )
+    inputs = pd.DataFrame(
+        {
+            "semantics": [
+                "vector",
+                "vector",
+                "vector",
+                "categorical",
+                "categorical",
+                "bounded_fraction",
+                "bounded_fraction",
+            ],
+            "method": [
+                "bilinear",
+                "unrotated_bilinear",
+                "rotated_bilinear",
+                "bilinear",
+                "nearest",
+                "bicubic",
+                "conservative",
+            ],
+            "vector_frame": [
+                "grid_relative",
+                "grid_relative",
+                "grid_relative",
+                "earth_relative",
+                "earth_relative",
+                "earth_relative",
+                "earth_relative",
+            ],
+        }
+    )
+    outcomes = pd.DataFrame(
+        {
+            "rmse": [0.5, 0.4, 1.0, 0.2, 0.6, 0.1, 0.3],
+            "conservation_defect_rel": [0.0] * 7,
+            "bound_overshoot": [0.0, 0.0, 0.0, 0.0, 0.0, 0.08, 0.0],
+        }
+    )
+    frame = LadderFrame(keys, inputs, outcomes, ("validation",))
+
+    mask = pr.admissible_row_mask(frame, include_outcome_budgets=True)
+    assert mask.tolist() == [False, False, True, False, True, False, True]
+
+    admissible_route = pr.wave1_physics_rule(frame)
+    assert admissible_route.to_dict() == {
+        "wind-1": "rotated_bilinear",
+        "lc-1": "nearest",
+        "ice-1": "conservative",
+    }
+    good = pr.score_constrained_choice(frame, admissible_route)
+    assert good["mean_regret"] == 0.0
+    assert good["infeasible_choice_rate"] == 0.0
+
+    bad_route = pd.Series(
+        {"wind-1": "bilinear", "lc-1": "bilinear", "ice-1": "bicubic"}, name="method"
+    )
+    bad = pr.score_constrained_choice(frame, bad_route, infeasible_penalty=2.5)
+    assert bad["mean_regret"] == pytest.approx(2.5)
+    assert bad["infeasible_choice_rate"] == 1.0
+
+
+def test_constrained_h1_regret_enforces_numeric_conservation_defect_budget():
+    rows = [
+        ("flux-a", "flux_extensive", "bilinear", 1.0, 0.12),
+        ("flux-a", "flux_extensive", "conservative", 1.5, 0.01),
+    ]
+    frame = _frame(rows)
+    budget = pr.PhysicalConstraints(
+        require_conservative_for_extensive=False, max_abs_conservation_defect=0.05
+    )
+
+    cons = pr.score_constrained_choice(
+        frame, pr.fixed_method(frame, "conservative"), constraints=budget
+    )
+    bilin = pr.score_constrained_choice(
+        frame, pr.fixed_method(frame, "bilinear"), constraints=budget, infeasible_penalty=3.0
+    )
+
+    assert cons["mean_regret"] == 0.0
+    assert cons["feasible_choice_rate"] == 1.0
+    assert bilin["mean_regret"] == pytest.approx(3.0)
+    assert bilin["infeasible_choice_rate"] == 1.0
+
+
+def test_wave1_physics_rule_covers_all_six_quantity_classes():
+    rows = [
+        ("c-smooth", "smooth_intensive", "bilinear", 0.5, 0.0),
+        ("c-flux", "flux_extensive", "conservative", 0.5, 0.0),
+        ("c-total", "cell_total", "conservative", 0.5, 0.0),
+        ("c-bound", "bounded_fraction", "conservative", 0.5, 0.0),
+        ("c-cat", "categorical", "nearest", 0.5, 0.0),
+        ("c-vec", "vector", "bilinear", 0.5, 0.0),
+    ]
+    frame = _frame(rows)
+
+    assert pr.wave1_physics_rule(frame).to_dict() == {
+        "c-smooth": "bilinear",
+        "c-flux": "conservative",
+        "c-total": "conservative",
+        "c-bound": "conservative",
+        "c-cat": "nearest",
+        "c-vec": "bilinear",
+    }

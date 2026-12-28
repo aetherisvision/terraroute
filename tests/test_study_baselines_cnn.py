@@ -686,3 +686,162 @@ def test_a_packed_coarse_field_is_refused(tmp_path):
 
     with pytest.raises(ValueError, match="packed"):
         cnn.read_coarse(path)
+
+
+def test_resolve_device_selects_cuda_when_available_and_falls_back_to_cpu_in_ci(monkeypatch):
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    assert cnn.resolve_device(None) == torch.device("cpu")
+    assert cnn.resolve_device("auto") == torch.device("cpu")
+    assert cnn.resolve_device("cpu") == torch.device("cpu")
+    with pytest.raises(RuntimeError, match="CUDA"):
+        cnn.resolve_device("cuda")
+
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    assert cnn.resolve_device(None) == torch.device("cuda")
+    assert cnn.resolve_device("auto") == torch.device("cuda")
+    assert cnn.resolve_device("cuda") == torch.device("cuda")
+    assert cnn.resolve_device("cpu") == torch.device("cpu")
+
+
+def test_wave1_cosine_lr_schedule_and_default_epoch_budget(fields):
+    assert cnn.WAVE1_EPOCH_RANGE == (120, 150)
+    assert cnn.WAVE1_MAX_EPOCHS == 150
+    assert inspect.signature(cnn.CnnModel.fit_wave1).parameters["max_epochs"].default == 150
+
+    train = _frame(TRAIN_CONFIGS)
+    fitted = cnn.CnnModel.fit_wave1(
+        train,
+        fields,
+        max_epochs=6,
+        patience=10,
+        device="cpu",
+        input_mode="scalar_mask",
+    )
+
+    assert fitted.lr_schedule == "cosine"
+    assert fitted.device == "cpu"
+    assert len(fitted.lr_history) == 6
+    assert fitted.lr_history[0] > fitted.lr_history[-1] > 0.0
+    assert all(a >= b for a, b in zip(fitted.lr_history, fitted.lr_history[1:], strict=False))
+
+
+def test_multichannel_scalar_metric_inputs_fit_predict_and_roundtrip(fields, tmp_path):
+    # Provide explicit 2-D dx_km/dy_km on one unseen pair file and fallback src_dx_km/src_dy_km
+    # on the remaining pair files.
+    train = _frame(TRAIN_CONFIGS)
+    unseen = _frame(UNSEEN, "validation")
+    dx_grid = np.full((SIZE, SIZE), 3.0)
+    dy_grid = np.full((SIZE, SIZE), 4.0)
+    img = cnn.build_scalar_metric_image(_field(0.5, False), dx_km=dx_grid, dy_km=dy_grid)
+    assert img.shape == (4, SIZE, SIZE)
+    assert img[2, 0, 0] == pytest.approx(np.log1p(3.0))
+    assert img[3, 0, 0] == pytest.approx(np.log1p(4.0))
+
+    special_cfg, _, angle, rough = UNSEEN[0]
+    special_path = tmp_path / f"{special_cfg}.nc"
+    xr.Dataset(
+        {
+            "coarse": (("y_src", "x_src"), _field(angle, rough)),
+            "dx_km": (("y_src", "x_src"), dx_grid),
+            "dy_km": (("y_src", "x_src"), dy_grid),
+        }
+    ).to_netcdf(special_path, engine="h5netcdf")
+    enriched_fields = {**fields, special_cfg: special_path}
+
+    fitted = cnn.CnnModel.fit_wave1(
+        train,
+        enriched_fields,
+        max_epochs=4,
+        patience=10,
+        device="cpu",
+        input_mode="scalar_metric",
+    )
+    assert fitted.input_mode == "scalar_metric"
+    assert fitted.in_channels == 4
+
+    preds = fitted.predict(unseen)
+    assert np.isfinite(preds.to_numpy()).all()
+
+    ckpt = tmp_path / "wave1_metric_cnn.pt"
+    fitted.save(ckpt)
+    loaded = cnn.CnnModel.load(ckpt, enriched_fields, device="cpu")
+    assert loaded.input_mode == "scalar_metric"
+    assert loaded.in_channels == 4
+    assert loaded.lr_schedule == "cosine"
+    pd.testing.assert_series_equal(loaded.predict(unseen), preds)
+
+
+def test_multichannel_vector_mask_inputs_fit_predict_and_roundtrip(tmp_path):
+    vec_pairs = tmp_path / "vec_pairs"
+    vec_pairs.mkdir()
+    vec_fields: dict[str, Path] = {}
+    for config, _, angle, rough in [*TRAIN_CONFIGS, *UNSEEN]:
+        u = _field(angle, rough)
+        v = _field(angle + 0.5 * np.pi, rough)
+        if config == UNSEEN[0][0]:
+            u[1, 1] = np.nan
+        path = vec_pairs / f"{config}.nc"
+        xr.Dataset(
+            {
+                "u_coarse": (("y_src", "x_src"), u),
+                "v_coarse": (("y_src", "x_src"), v),
+            }
+        ).to_netcdf(path, engine="h5netcdf")
+        vec_fields[config] = path
+
+    u_sample, v_sample = cnn.read_vector_coarse(vec_fields[UNSEEN[0][0]])
+    vec_img = cnn.build_vector_mask_image(u_sample, v_sample)
+    assert vec_img.shape == (3, SIZE, SIZE)
+    assert vec_img[2, 1, 1] == 0.0
+    assert vec_img[0, 1, 1] == 0.0 and vec_img[1, 1, 1] == 0.0
+
+    train = _frame(TRAIN_CONFIGS)
+    unseen = _frame(UNSEEN, "validation")
+    fitted = cnn.CnnModel.fit_wave1(
+        train,
+        vec_fields,
+        max_epochs=4,
+        patience=10,
+        device="cpu",
+        input_mode="vector_mask",
+    )
+    assert fitted.input_mode == "vector_mask"
+    assert fitted.in_channels == 3
+
+    preds = fitted.predict(unseen)
+    assert np.isfinite(preds.to_numpy()).all()
+
+    ckpt = tmp_path / "wave1_vector_cnn.pt"
+    fitted.save(ckpt)
+    loaded = cnn.CnnModel.load(ckpt, vec_fields, device="cpu")
+    assert loaded.input_mode == "vector_mask"
+    assert loaded.in_channels == 3
+    pd.testing.assert_series_equal(loaded.predict(unseen), preds)
+
+
+def test_family_cluster_bootstrap_ci_computes_deterministic_whole_family_bounds(model):
+    validation = _frame(MOSTLY_SMOOTH, "validation")
+    chosen = model.route(validation)
+    baseline = pd.Series(
+        "bilinear", index=pd.Index(validation.keys["config_id"].unique(), name="config_id")
+    )
+
+    ci_regret = cnn.family_cluster_bootstrap_ci(
+        validation, chosen, n_resamples=200, alpha=0.05, seed=11
+    )
+    ci_gain_a = cnn.family_cluster_bootstrap_ci(
+        validation, chosen, comparator=baseline, n_resamples=200, alpha=0.05, seed=11
+    )
+    ci_gain_b = cnn.family_cluster_bootstrap_ci(
+        validation, chosen, comparator=baseline, n_resamples=200, alpha=0.05, seed=11
+    )
+
+    assert ci_regret.unit == "family"
+    assert ci_regret.n_families == 4
+    assert ci_regret.estimate == 0.0
+    assert ci_regret.ci_lower == 0.0 and ci_regret.ci_upper == 0.0
+
+    assert ci_gain_a == ci_gain_b
+    assert ci_gain_a.estimate == pytest.approx(0.125)
+    assert ci_gain_a.ci_lower <= ci_gain_a.estimate <= ci_gain_a.ci_upper
+    assert ci_gain_a.ci_upper > 0.0

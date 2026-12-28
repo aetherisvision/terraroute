@@ -351,3 +351,38 @@ def test_entry_point_scores_both_splits_and_states_the_gate_on_the_course_sample
     verdict = "yes" if model_regret < baseline_regret else "no"
     assert lines[-1].startswith("rung 2 clears the gate")
     assert lines[-1].endswith(f": {verdict}")
+
+
+def test_additive_model_supports_schema_08_inputs_and_constrained_routing():
+    from terraroute.study.baselines.physics_rule import PhysicalConstraints
+
+    def enrich_08(frame: LadderFrame) -> LadderFrame:
+        return _with_inputs(
+            frame,
+            semantics="flux_extensive",
+            scale_src=1.0 + frame.inputs["gradient_p50"],
+            operation_direction="coarsening",
+            src_crs="EPSG:4326",
+            dst_crs="EPSG:5070",
+            src_datum="WGS84",
+            dst_datum="WGS84",
+        )
+
+    train_08 = enrich_08(_frame(TRAIN_CONFIGS))
+    val_08 = enrich_08(_frame(MOSTLY_BILINEAR, "validation"))
+
+    fitted = additive.AdditiveModel.fit(train_08)
+    assert "scale_src" in fitted.numeric_inputs
+    assert "src_crs" in fitted.categorical_inputs
+    assert np.isfinite(fitted.predict(val_08).to_numpy()).all()
+
+    # Unconstrained routing picks bilinear on low-gradient configs; constrained routing enforces
+    # conservation on flux_extensive fields.
+    assert "bilinear" in set(fitted.route(val_08))
+    constrained = fitted.route(val_08, constraints=PhysicalConstraints())
+    assert set(constrained) == {"conservative"}
+
+    comparison = additive.compare_with_constrained_baseline(fitted, val_08)
+    assert comparison.baseline == "physics_rule"
+    assert comparison.model_score["infeasible_choice_rate"] == 0.0
+    assert comparison.model_score["mean_regret"] == 0.0

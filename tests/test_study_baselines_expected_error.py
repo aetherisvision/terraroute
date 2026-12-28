@@ -192,3 +192,70 @@ def test_the_fit_has_no_nugget(fields, monkeypatch):
     expected_error.expected_errors(fields["a"], METHODS)
 
     assert natives == [None]
+
+
+def test_route_with_telemetry_logs_and_counts_covariance_fit_failures(tmp_path, caplog):
+    pair_files = {
+        "smooth": _write_pair(tmp_path / "smooth.nc", _smooth()),
+        "flat-1": _write_pair(tmp_path / "flat-1.nc", np.full((SIZE, SIZE), 2.0)),
+        "flat-2": _write_pair(tmp_path / "flat-2.nc", np.full((SIZE, SIZE), 5.0)),
+    }
+    frame = _frame({name: METHODS for name in pair_files})
+
+    with caplog.at_level("INFO", logger=expected_error.__name__):
+        chosen, telemetry = expected_error.route_with_telemetry(frame, pair_files)
+
+    assert chosen["flat-1"] == expected_error.FALLBACK
+    assert chosen["flat-2"] == expected_error.FALLBACK
+    assert telemetry.n_configs == 3
+    assert telemetry.n_succeeded == 1
+    assert telemetry.n_failed == 2
+    assert telemetry.fit_failure_rate == pytest.approx(2.0 / 3.0)
+    assert dict(telemetry.failure_reasons) == {"covariance_fit_failed": 2}
+    assert set(telemetry.failed_configs) == {"flat-1", "flat-2"}
+    assert expected_error.last_route_telemetry() == telemetry
+    assert "fit_failure_rate=0.6667" in caplog.text
+
+
+def test_expected_error_cleanly_refuses_vector_fields_in_frame_and_pair_files(fields, tmp_path):
+    frame = _frame({"a": METHODS})
+    vec_frame = LadderFrame(
+        frame.keys,
+        frame.inputs.assign(semantics="vector"),
+        frame.outcomes,
+        frame.splits,
+    )
+    with pytest.raises(expected_error.UnsupportedVectorFieldError, match="vector"):
+        expected_error.route(vec_frame, fields)
+
+    # Pair file carrying semantics="vector" root attribute.
+    source = _edges(30.0, SIZE, 0.1)
+    target = _edges(30.0, SIZE * FACTOR, 0.05)
+    vec_attr_path = tmp_path / "vec_attr.nc"
+    xr.Dataset(
+        {
+            "coarse": (("y_src", "x_src"), _smooth()),
+            "lat_src_bounds": (("y_src", "bounds"), _bounds(source)),
+            "lon_src_bounds": (("x_src", "bounds"), _bounds(source - 130.0)),
+            "lat_bounds": (("y", "bounds"), _bounds(target)),
+            "lon_bounds": (("x", "bounds"), _bounds(target - 130.0)),
+        },
+        attrs={"semantics": "vector"},
+    ).to_netcdf(vec_attr_path, engine="h5netcdf")
+    with pytest.raises(expected_error.UnsupportedVectorFieldError, match="scalar"):
+        expected_error.read_pair(vec_attr_path)
+
+    # Pair file storing u_coarse/v_coarse instead of scalar coarse.
+    uv_path = tmp_path / "uv_pair.nc"
+    xr.Dataset(
+        {
+            "u_coarse": (("y_src", "x_src"), _smooth()),
+            "v_coarse": (("y_src", "x_src"), _smooth()),
+            "lat_src_bounds": (("y_src", "bounds"), _bounds(source)),
+            "lon_src_bounds": (("x_src", "bounds"), _bounds(source - 130.0)),
+            "lat_bounds": (("y", "bounds"), _bounds(target)),
+            "lon_bounds": (("x", "bounds"), _bounds(target - 130.0)),
+        }
+    ).to_netcdf(uv_path, engine="h5netcdf")
+    with pytest.raises(expected_error.UnsupportedVectorFieldError, match="vector"):
+        expected_error.expected_errors(uv_path, METHODS)
