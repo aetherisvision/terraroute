@@ -21,9 +21,11 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import urllib.request
 from collections.abc import Callable, Sequence
-from datetime import UTC, date, datetime, time
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 
 from terraroute.data.products.common import SpatialWindow, crop_window
@@ -203,4 +205,155 @@ def cases_for_day(
         identity=url,
         geometries=geometries,
         family=family(PRODUCT, window.region, timestamp),
+    )
+
+
+# ---------------------------------------------------------------------------
+# Wave-1 IMERG 2025 archive completeness verification helper
+# ---------------------------------------------------------------------------
+
+CMR_YEAR_SEARCH_URL = (
+    "https://cmr.earthdata.nasa.gov/search/granules.json"
+    "?collection_concept_id={collection}&temporal={year}-01-01T00:00:00Z,"
+    "{year}-12-31T23:59:59Z&page_size={page_size}&page_num={page_num}"
+)
+_GRANULE_DATE_RE = re.compile(r"(\d{4})(\d{2})(\d{2})")
+
+
+@dataclass(frozen=True)
+class ArchiveCompletenessReport:
+    """Calendar-year granule coverage report for ``GPM_3IMERGDF.07`` in CMR."""
+
+    collection_id: str
+    year: int
+    expected_days: int
+    observed_days: int
+    missing_dates: tuple[date, ...]
+    duplicate_dates: tuple[date, ...]
+    first_available: date | None
+    last_available: date | None
+    completeness_fraction: float
+    is_complete: bool
+
+
+def cmr_year_search_url(
+    year: int,
+    *,
+    page_num: int = 1,
+    page_size: int = 400,
+    collection_id: str = COLLECTION_ID,
+) -> str:
+    """Return the CMR granule-search URL covering one full UTC calendar year."""
+    if isinstance(year, bool) or not isinstance(year, int) or not (1998 <= year <= 2200):
+        raise ValueError(f"year must be an integer in [1998, 2200], got {year!r}")
+    if page_num < 1 or page_size < 1:
+        raise ValueError("page_num and page_size must be positive")
+    return CMR_YEAR_SEARCH_URL.format(
+        collection=collection_id,
+        year=year,
+        page_size=page_size,
+        page_num=page_num,
+    )
+
+
+def _extract_entry_date(entry: dict[str, object]) -> date:
+    raw_start = entry.get("time_start")
+    if isinstance(raw_start, str) and raw_start.strip():
+        cleaned = raw_start.strip()
+        if cleaned.endswith("Z"):
+            cleaned = f"{cleaned[:-1]}+00:00"
+        try:
+            return datetime.fromisoformat(cleaned).astimezone(UTC).date()
+        except ValueError:
+            pass
+    for key in ("producer_granule_id", "title"):
+        raw = entry.get(key)
+        if isinstance(raw, str):
+            match = _GRANULE_DATE_RE.search(raw)
+            if match:
+                return date(int(match.group(1)), int(match.group(2)), int(match.group(3)))
+    raise HarmonyError(f"CMR granule entry lacks a parseable observation date: {entry!r}")
+
+
+def check_imerg_archive_completeness(
+    year: int = 2025,
+    *,
+    opener: Opener | None = None,
+    collection_id: str = COLLECTION_ID,
+    page_size: int = 400,
+) -> ArchiveCompletenessReport:
+    """Verify whether NASA CMR has published every daily IMERG granule for ``year``.
+
+    Paginates through the CMR JSON feed until a page returns fewer than
+    ``page_size`` entries, validates that every calendar day in ``year`` has
+    exactly one granule (no gaps, no duplicates), and returns an
+    :class:`ArchiveCompletenessReport`. Tests inject ``opener`` for offline
+    determinism.
+    """
+    fetch = opener or _anonymous_opener
+    seen_counts: dict[date, int] = {}
+    page_num = 1
+    while True:
+        payload = fetch(
+            cmr_year_search_url(
+                year, page_num=page_num, page_size=page_size, collection_id=collection_id
+            )
+        )
+        try:
+            entries = json.loads(payload)["feed"]["entry"]
+            if not isinstance(entries, list):
+                raise TypeError("CMR feed.entry is not a list")
+        except (ValueError, KeyError, TypeError) as exc:
+            raise HarmonyError("the response is not a valid CMR granule feed") from exc
+
+        for entry in entries:
+            if not isinstance(entry, dict):
+                raise HarmonyError("CMR granule entry must be a JSON object")
+            day = _extract_entry_date(entry)
+            if day.year == year:
+                seen_counts[day] = seen_counts.get(day, 0) + 1
+
+        if len(entries) < page_size:
+            break
+        page_num += 1
+
+    start_day = date(year, 1, 1)
+    end_day = date(year, 12, 31)
+    expected: list[date] = []
+    cur = start_day
+    while cur <= end_day:
+        expected.append(cur)
+        cur += timedelta(days=1)
+
+    expected_days = len(expected)
+    observed = sorted(seen_counts)
+    missing = tuple(d for d in expected if d not in seen_counts)
+    duplicates = tuple(sorted(d for d, cnt in seen_counts.items() if cnt > 1))
+    fraction = len(observed) / float(expected_days)
+    return ArchiveCompletenessReport(
+        collection_id=collection_id,
+        year=year,
+        expected_days=expected_days,
+        observed_days=len(observed),
+        missing_dates=missing,
+        duplicate_dates=duplicates,
+        first_available=observed[0] if observed else None,
+        last_available=observed[-1] if observed else None,
+        completeness_fraction=fraction,
+        is_complete=(len(observed) == expected_days and not missing and not duplicates),
+    )
+
+
+def check_imerg_2025_completeness(
+    *,
+    opener: Opener | None = None,
+    collection_id: str = COLLECTION_ID,
+    page_size: int = 400,
+) -> ArchiveCompletenessReport:
+    """Verify full-year 2025 ``GPM_3IMERGDF.07`` archive completeness in NASA CMR."""
+    return check_imerg_archive_completeness(
+        2025,
+        opener=opener,
+        collection_id=collection_id,
+        page_size=page_size,
     )

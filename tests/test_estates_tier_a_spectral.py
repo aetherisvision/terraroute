@@ -10,17 +10,29 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from terraroute.data.contract import MAX_ESTATE_OBJECTS, SweepExportReader
+from terraroute.eval import metrics
 from terraroute.study.estates.cases import EstateCase
 from terraroute.study.estates.tier_a_spectral import (
     BASE,
     DEVELOPMENT_RANGES,
     TIER_A_PARAMETERS,
+    TIER_A_V2_DEFAULT_TARGET_CASES,
+    TIER_A_V2_GRID_FAMILIES,
+    TIER_A_V2_MIN_TARGET_CASES,
+    TIER_A_V2_OPERATIONS,
+    TIER_A_V2_QUANTITY_CLASSES,
     Range,
     SpectralField,
     SpectralGenerator,
     SpectralParameters,
+    TierAV2Field,
+    TierAV2Generator,
+    TierAV2Parameters,
     held_out_ranges,
+    held_out_ranges_wave1,
 )
+from terraroute.study.estates.writer import SCHEMA_VERSION_08, EstateWriter
 from terraroute.study.holdout import (
     ConfirmatoryGuard,
     HeldOutDataError,
@@ -29,7 +41,13 @@ from terraroute.study.holdout import (
     amend,
     proposed_manifest,
 )
-from terraroute.study.operators.geographic import GeoGrid, spherical_cell_areas
+from terraroute.study.holdout_wave1 import Wave1HoldoutGuard, proposed_wave1_manifest
+from terraroute.study.operators.geographic import (
+    GeoGrid,
+    regrid_timed,
+    spherical_cell_areas,
+)
+from terraroute.study.operators.vector import rotate_grid_to_earth
 
 HELD_OUT = {
     "spectral_slope_beta": (5.0, 6.0),
@@ -235,3 +253,183 @@ def test_the_confirmatory_guard_refuses_the_first_development_draw():
     generator = SpectralGenerator(ConfirmatoryGuard(_guard().manifest, "5e" * 32), seed=11)
     with pytest.raises(HeldOutDataError, match="no parameter of the draw lies in a held-out range"):
         generator.draw(1)
+
+
+# ---------------------------------------------------------------------------
+# Wave-1 Tier A v2 tests
+# ---------------------------------------------------------------------------
+
+
+def _wave1_guard() -> Wave1HoldoutGuard:
+    return Wave1HoldoutGuard(proposed_wave1_manifest())
+
+
+def test_tier_a_v2_draws_20000_plus_balanced_cases_honoring_wave1_holdout():
+    guard = _wave1_guard()
+    gen = TierAV2Generator(guard, seed=2026)
+    assert TIER_A_V2_DEFAULT_TARGET_CASES >= TIER_A_V2_MIN_TARGET_CASES >= 20_000
+    assert gen.n_strata == 72
+
+    draws = gen.draw(TIER_A_V2_DEFAULT_TARGET_CASES)
+    assert len(draws) == TIER_A_V2_DEFAULT_TARGET_CASES
+    assert {d.grid_family for d in draws} == set(TIER_A_V2_GRID_FAMILIES)
+    assert {d.quantity_class for d in draws} == set(TIER_A_V2_QUANTITY_CLASSES)
+    assert {d.operation for d in draws} == set(TIER_A_V2_OPERATIONS)
+
+    # Every stratum has equal representation (280 per stratum).
+    counts: dict[tuple[str, str, str], int] = {}
+    for d in draws:
+        key = (d.grid_family, d.quantity_class, d.operation)
+        counts[key] = counts.get(key, 0) + 1
+    assert len(counts) == 72
+    assert set(counts.values()) == {TIER_A_V2_DEFAULT_TARGET_CASES // 72}
+
+    # Held-out draw is refused fail-closed by Wave1HoldoutGuard.
+    bad_ranges = dict(DEVELOPMENT_RANGES, spectral_slope_beta=Range(5.5, 5.5))
+    bad_gen = TierAV2Generator(guard, seed=1, ranges=bad_ranges)
+    with pytest.raises(HeldOutDataError, match="held-out"):
+        bad_gen.draw(1)
+
+    # held_out_ranges_wave1 swaps only the named parameters.
+    ho = held_out_ranges_wave1(guard.manifest, ["anisotropy", "wet_fraction"])
+    assert ho["anisotropy"].low > 2.0 and ho["anisotropy"].high == 4.0
+    assert ho["wet_fraction"].low > 0.1 and ho["wet_fraction"].high == 0.3
+    assert ho["spectral_slope_beta"] == DEVELOPMENT_RANGES["spectral_slope_beta"]
+
+
+def test_tier_a_v2_conservative_beats_bilinear_on_high_wavenumber_coarsening():
+    guard = _wave1_guard()
+    gen = TierAV2Generator(guard, seed=77)
+    # High-wavenumber (flat spectrum beta=1.0, kmax=10) field coarsened 4x and 8x.
+    for op in ("coarsening-f4", "coarsening-f8"):
+        params = TierAV2Parameters(
+            spectral_slope_beta=1.0,
+            anisotropy=1.0,
+            wet_fraction=0.6,
+            latitude_center_deg=40.0,
+            longitude_center_deg=-97.5,
+            source_cell_deg=0.05,
+            n_source=32,
+            operation=op,
+            grid_family="latlon",
+            quantity_class="flux_extensive",
+            seed=1234,
+            kmax=10,
+        )
+        case = gen.case(params, 0)
+        assert case.operation_direction == "coarsening"
+        assert (case.coarse >= 0.0).all() and (case.reference >= 0.0).all()
+
+        pred_cons = regrid_timed("conservative", case.coarse, case.source, case.target).values
+        pred_bili = regrid_timed("bilinear", case.coarse, case.source, case.target).values
+        weights = case.target.cell_areas_km2
+        mask = np.isfinite(case.reference) & np.isfinite(pred_cons) & np.isfinite(pred_bili)
+
+        rmse_cons = metrics.rmse(pred_cons, case.reference, mask, weights)
+        rmse_bili = metrics.rmse(pred_bili, case.reference, mask, weights)
+        assert rmse_cons < 1e-2 * rmse_bili, (
+            f"expected conservative ({rmse_cons:.3e}) << bilinear ({rmse_bili:.3e}) on {op}"
+        )
+
+
+def test_tier_a_v2_projected_lcc_and_polar_stereo_rotated_vectors_and_conservation():
+    guard = _wave1_guard()
+    gen = TierAV2Generator(guard, seed=19)
+    for family in ("lcc", "polar_stereographic"):
+        # Flux integral conservation on projected Cartesian cells.
+        flux_p = TierAV2Parameters(
+            spectral_slope_beta=2.0,
+            anisotropy=1.3,
+            wet_fraction=0.5,
+            latitude_center_deg=42.0,
+            longitude_center_deg=-115.0,
+            source_cell_deg=0.04,
+            n_source=16,
+            operation="coarsening-f4",
+            grid_family=family,
+            quantity_class="flux_extensive",
+            seed=91,
+        )
+        proj_flux = gen.projected_case(flux_p, 0)
+        assert "+nadgrids=@null" in proj_flux.source_projected.proj4
+        assert (proj_flux.coarse >= 0.0).all() and (proj_flux.reference >= 0.0).all()
+        assert (proj_flux.coarse == 0.0).any()
+        dx_s = np.diff(proj_flux.source_projected.x_edges)
+        dy_s = np.diff(proj_flux.source_projected.y_edges)
+        dx_t = np.diff(proj_flux.target_projected.x_edges)
+        dy_t = np.diff(proj_flux.target_projected.y_edges)
+        src_int = float((proj_flux.coarse * np.outer(dy_s, dx_s)).sum())
+        dst_int = float((proj_flux.reference * np.outer(dy_t, dx_t)).sum())
+        assert src_int == pytest.approx(dst_int, rel=1e-10)
+
+        # Rotated 2D vector field on LCC / Polar Stereo round-trips meridian convergence.
+        vec_p = TierAV2Parameters(
+            spectral_slope_beta=2.5,
+            anisotropy=1.1,
+            wet_fraction=1.0,
+            latitude_center_deg=42.0,
+            longitude_center_deg=-115.0,
+            source_cell_deg=0.04,
+            n_source=16,
+            operation="coarsening-f2",
+            grid_family=family,
+            quantity_class="vector",
+            seed=92,
+        )
+        proj_vec = gen.projected_case(vec_p, 1)
+        assert proj_vec.uv_relative_to_grid is True
+        assert proj_vec.u_grid_source is not None and proj_vec.v_grid_source is not None
+        assert proj_vec.u_earth_source is not None and proj_vec.v_earth_source is not None
+        assert np.max(np.abs(proj_vec.meridian_convergence_source_deg)) > 1.0
+        u_rot, v_rot = rotate_grid_to_earth(
+            proj_vec.u_grid_source,
+            proj_vec.v_grid_source,
+            proj_vec.meridian_convergence_source_deg,
+        )
+        np.testing.assert_allclose(u_rot, proj_vec.u_earth_source, atol=1e-12)
+        np.testing.assert_allclose(v_rot, proj_vec.v_earth_source, atol=1e-12)
+        field = TierAV2Field(vec_p)
+        u_g, v_g = field.projected_grid_relative_winds(proj_vec.source_projected)
+        np.testing.assert_allclose(u_g, proj_vec.u_grid_source, atol=1e-12)
+        np.testing.assert_allclose(v_g, proj_vec.v_grid_source, atol=1e-12)
+
+
+def test_tier_a_v2_cases_round_trip_through_sharded_schema_08_writer(tmp_path):
+    guard = _wave1_guard()
+    gen = TierAV2Generator(
+        guard,
+        seed=55,
+        operations=("coarsening-f2", "coarsening-f4", "refinement-f2", "unnested-4to3", "shifted"),
+    )
+    # Draw 15 cases spanning all 3 grid families x 3 quantity classes x 5 operations.
+    cases = gen.cases(15)
+    assert len(cases) == 15
+    assert {c.semantics for c in cases} == {"smooth_intensive", "flux_extensive", "vector"}
+    assert {c.attributes["grid_family"] for c in cases} == {
+        "latlon",
+        "lcc",
+        "polar_stereographic",
+    }
+
+    export = EstateWriter(
+        tmp_path / "tier-a-v2-export",
+        sweep_id="wave1-tiera-v2-test",
+        generator="tier_a_v2",
+        seed=55,
+        timing_repeats=1,
+        schema_version=SCHEMA_VERSION_08,
+        sharded=True,
+        cases_per_shard=5,
+    ).write(cases)
+
+    files = [p for p in export.rglob("*") if p.is_file()]
+    assert len(files) < MAX_ESTATE_OBJECTS
+
+    reader = SweepExportReader(export)
+    assert reader.manifest.schema_version == "0.8"
+    assert reader.manifest.n_configs == 15
+    assert set(reader.labels["semantics"]) == {"smooth_intensive", "flux_extensive", "vector"}
+    vec_rows = reader.labels[reader.labels["semantics"] == "vector"]
+    assert np.isfinite(
+        vec_rows[["vector_rmse", "vector_curl_rmse", "vector_divergence_rmse", "nrmse"]].to_numpy()
+    ).all()
