@@ -1,11 +1,11 @@
-"""Sweep-export data contract, schema versions 0.2 through 0.7.
+"""Sweep-export data contract, schema versions 0.2 through 0.8.
 
 A sweep export is a directory::
 
     <root>/
         manifest.json
-        labels.arrow            # Arrow IPC file (Feather v2)
-        pairs/<config_id>.nc    # NetCDF-CF via h5netcdf
+        labels.arrow            # Arrow IPC file (Feather v2), or labels/part-*.parquet (0.8)
+        pairs/<config_id>.nc    # NetCDF-CF via h5netcdf, or pairs/shard-*.nc + index.json (0.8)
 
 The contract is enforced strictly: missing columns, extra columns,
 wrongly-typed columns, and malformed values are all rejected with a
@@ -93,6 +93,31 @@ operator regression. Tier A rows of the spectral generator carry
 declared by its manifest; ``read_labels`` without a version still infers
 0.6 for a 35-column file, since the two are the same at the labels level.
 
+Schema 0.8 (Wave-1 AIES Omni-Parity contract, 2026-12-28) extends the
+contract while keeping 0.2 through 0.7 exports byte-for-byte readable under
+their original strict Study 1 invariants:
+
+- **Unified 6-class physical quantity enum** (``QUANTITY_CLASSES``):
+  ``smooth_intensive``, ``flux_extensive``, ``cell_total``,
+  ``bounded_fraction``, ``categorical``, and ``vector``. Legacy 0.2–0.7
+  exports retain ``SEMANTICS_VALUES`` (``intensive``, ``extensive``,
+  ``categorical``) and map cleanly via :func:`normalize_quantity_class`.
+- **Coarsening and general CRS support**: lifts the refinement-only shape
+  ban so coarsening pairs (source finer than target, e.g. 2x/4x/8x) and
+  non-nested/projected grids pass validation cleanly, and replaces the
+  ``EPSG:4326`` hardcode with :func:`validate_crs` backed by ``pyproj``
+  (accepting EPSG codes, WKT2, and PROJ strings including ``+nadgrids=@null``).
+- **Pre-execution source scaling, telemetry, CRS/datum, and vector columns**
+  (``SCHEMA_08_EXTRA_COLUMNS``): ``scale_src`` (strictly positive
+  pre-execution source scale), ``nrmse`` (dimensionless ``rmse / scale_src``),
+  ``wall_time_ms``, ``peak_rss_mb``, ``src_crs``, ``dst_crs``, ``src_datum``,
+  ``dst_datum``, ``operation_direction``, ``vector_rmse``,
+  ``vector_curl_rmse``, and ``vector_divergence_rmse``.
+- **Sharded estate storage**: supports Parquet label shards
+  (``labels/part-*.parquet``) and grouped HDF5/NetCDF-CF (or optional Zarr)
+  pair shards (``pairs/index.json`` + ``pairs/shard-*.nc``) keeping total
+  estate objects strictly below ``MAX_ESTATE_OBJECTS = 500``.
+
 Rubric element: Data Cleaning.
 """
 
@@ -107,6 +132,7 @@ from typing import Literal, get_args
 import numpy as np
 import pandas as pd
 import pyarrow as pa
+import pyarrow.parquet as pq
 import xarray as xr
 from pydantic import (
     BaseModel,
@@ -115,6 +141,8 @@ from pydantic import (
     SerializerFunctionWrapHandler,
     model_serializer,
 )
+from pyproj import CRS
+from pyproj.exceptions import CRSError
 
 # Schema versions this reader accepts. 0.2 exports remain byte-for-byte
 # readable under 0.3 -- the bump is about which configs carry a pair and
@@ -127,10 +155,40 @@ from pydantic import (
 # that dropped "0.2"/"0.3" would reject every export written before 0.4 for
 # no semantic reason. 0.4 exports remain readable under 0.5 -- that bump
 # (terraroute-originated, Tier B) adds one provenance value and no columns.
-SchemaVersion = Literal["0.2", "0.3", "0.4", "0.5", "0.6", "0.7"]
+# 0.8 adds the 6-class quantity enum, coarsening, projected CRS, telemetry,
+# pre-execution source scaling, and sharded estate storage without loosening
+# any 0.2-0.7 Study 1 rule.
+SchemaVersion = Literal["0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8"]
 SUPPORTED_SCHEMA_VERSIONS = get_args(SchemaVersion)
 
 SEMANTICS_VALUES = ("intensive", "extensive", "categorical")
+
+QUANTITY_CLASSES = (
+    "smooth_intensive",
+    "flux_extensive",
+    "cell_total",
+    "bounded_fraction",
+    "categorical",
+    "vector",
+)
+QuantityClass = Literal[
+    "smooth_intensive",
+    "flux_extensive",
+    "cell_total",
+    "bounded_fraction",
+    "categorical",
+    "vector",
+]
+LEGACY_SEMANTICS_TO_QUANTITY_CLASS: dict[str, QuantityClass] = {
+    "intensive": "smooth_intensive",
+    "extensive": "flux_extensive",
+    "categorical": "categorical",
+}
+
+OPERATION_DIRECTIONS = ("refinement", "coarsening", "same_scale_shift", "mixed")
+OperationDirection = Literal["refinement", "coarsening", "same_scale_shift", "mixed"]
+StorageFormat = Literal["legacy", "sharded-parquet-nc", "sharded-parquet-zarr"]
+MAX_ESTATE_OBJECTS = 500
 
 # How a row's error metrics were scored: against a closed-form reference or
 # against a numerically remapped high-resolution truth.
@@ -203,14 +261,18 @@ class SweepManifest(BaseModel):
     n_label_rows: int = Field(ge=0)
     notes: str = ""
     confirmatory: ConfirmatoryStamp | None = None
+    storage_format: StorageFormat | None = None
+    n_label_shards: int | None = Field(default=None, ge=1)
+    n_pair_shards: int | None = Field(default=None, ge=1)
 
     @model_serializer(mode="wrap")
     def _omit_an_absent_stamp(self, handler: SerializerFunctionWrapHandler) -> dict[str, object]:
-        # A development manifest keeps the shape it had before the stamp existed,
-        # whichever writer dumps it.
+        # A development manifest keeps the shape it had before optional fields
+        # existed, whichever writer dumps it.
         dumped = handler(self)
-        if dumped.get("confirmatory") is None:
-            dumped.pop("confirmatory", None)
+        for optional_key in ("confirmatory", "storage_format", "n_label_shards", "n_pair_shards"):
+            if dumped.get(optional_key) is None:
+                dumped.pop(optional_key, None)
         return dumped
 
 
@@ -260,6 +322,58 @@ LABEL_COLUMNS: dict[str, str] = {
     "cost_usd_est": "float",
     "accuracy_discrimination": "str",  # Schema 0.4+ only
 }
+
+# Schema 0.8 additional columns appended after the 35 Study 1 columns.
+# Keeping LABEL_COLUMNS unchanged at 35 columns preserves byte-for-byte
+# backward compatibility for Schema 0.4-0.7 writers and tests.
+SCHEMA_08_EXTRA_COLUMNS: dict[str, str] = {
+    "scale_src": "float",
+    "nrmse": "float",
+    "wall_time_ms": "float",
+    "peak_rss_mb": "float",
+    "src_crs": "str",
+    "dst_crs": "str",
+    "src_datum": "str",
+    "dst_datum": "str",
+    "operation_direction": "str",
+    "vector_rmse": "float",
+    "vector_curl_rmse": "float",
+    "vector_divergence_rmse": "float",
+}
+
+LABEL_COLUMNS_08: dict[str, str] = {**LABEL_COLUMNS, **SCHEMA_08_EXTRA_COLUMNS}
+
+
+def normalize_quantity_class(value: str) -> QuantityClass:
+    """Map either a Schema 0.8 quantity class or legacy 0.2–0.7 semantics to ``QuantityClass``."""
+    if value in QUANTITY_CLASSES:
+        return value  # type: ignore[return-value]
+    if value in LEGACY_SEMANTICS_TO_QUANTITY_CLASS:
+        return LEGACY_SEMANTICS_TO_QUANTITY_CLASS[value]
+    raise ContractError(
+        f"invalid quantity class / semantics {value!r}; allowed 0.8 classes: "
+        f"{list(QUANTITY_CLASSES)}, legacy semantics: {list(SEMANTICS_VALUES)}"
+    )
+
+
+def validate_crs(crs_value: object) -> CRS:
+    """Validate a CRS string (EPSG, WKT, or PROJ) with ``pyproj.CRS``. Raises ContractError."""
+    if not isinstance(crs_value, str) or not crs_value.strip():
+        raise ContractError(f"invalid CRS {crs_value!r}: must be a non-empty string")
+    try:
+        return CRS.from_user_input(crs_value)
+    except (CRSError, ValueError, TypeError) as exc:
+        raise ContractError(f"invalid CRS {crs_value!r}: {exc}") from exc
+
+
+def label_columns_for_version(schema_version: str) -> dict[str, str]:
+    """Return the ordered column-name -> logical-type map for ``schema_version``."""
+    _require_supported_version(schema_version)
+    if schema_version in ("0.2", "0.3"):
+        return {k: v for k, v in LABEL_COLUMNS.items() if k != "accuracy_discrimination"}
+    if schema_version == "0.8":
+        return dict(LABEL_COLUMNS_08)
+    return dict(LABEL_COLUMNS)
 
 
 def _require_supported_version(schema_version: str) -> None:
@@ -343,17 +457,29 @@ BLOCK_VALID_AREA_PREFIX = "conservation_block_valid_area_"
 _NESTED_ONLY_VERSIONS = ("0.2", "0.3", "0.4", "0.5")
 
 
+_SCHEMA_08_NON_NEGATIVE = (
+    "nrmse",
+    "wall_time_ms",
+    "peak_rss_mb",
+    "vector_rmse",
+    "vector_curl_rmse",
+    "vector_divergence_rmse",
+)
+_SCHEMA_08_REQUIRED_FINITE = (
+    "scale_src",
+    "wall_time_ms",
+    "peak_rss_mb",
+)
+
+
 def labels_arrow_schema(schema_version: str = "0.4") -> pa.Schema:
-    """Canonical Arrow schema for labels.arrow.
+    """Canonical Arrow schema for labels.arrow / labels Parquet shards.
 
     schema_version: Must be one of SUPPORTED_SCHEMA_VERSIONS. Determines which
-    columns are included: 0.2/0.3 exclude accuracy_discrimination; 0.4+ include it.
+    columns are included: 0.2/0.3 exclude accuracy_discrimination (34 cols);
+    0.4-0.7 include it (35 cols); 0.8 adds Schema 0.8 columns (47 cols).
     """
-    _require_supported_version(schema_version)
-    if schema_version in ("0.2", "0.3"):
-        cols = {k: v for k, v in LABEL_COLUMNS.items() if k != "accuracy_discrimination"}
-    else:  # 0.4+
-        cols = LABEL_COLUMNS
+    cols = label_columns_for_version(schema_version)
     return pa.schema([(name, _ARROW_CANONICAL[kind]) for name, kind in cols.items()])
 
 
@@ -361,32 +487,30 @@ def validate_labels_schema(schema: pa.Schema, schema_version: str = "0.4") -> No
     """Validate the Arrow schema (names + types). Raises ContractError.
 
     schema_version determines column requirements: 0.2/0.3 exports have 34
-    columns and must not have accuracy_discrimination; 0.4+ exports must have
-    all 35 columns including accuracy_discrimination.
+    columns and must not have accuracy_discrimination; 0.4-0.7 exports must
+    have all 35 columns; 0.8 exports must have all 47 Schema 0.8 columns.
     """
     _require_supported_version(schema_version)
     problems: list[str] = []
     present = set(schema.names)
+    expected_map = label_columns_for_version(schema_version)
+    expected = set(expected_map)
 
-    # Build expected column set based on version
-    if schema_version in ("0.2", "0.3"):
-        # 0.2/0.3: must have exactly the first 34 columns, not accuracy_discrimination
-        expected = set(LABEL_COLUMNS) - {"accuracy_discrimination"}
-        if "accuracy_discrimination" in present:
-            problems.append(
-                f"schema version {schema_version} must not have "
-                f"'accuracy_discrimination' column (0.4+ only)"
-            )
-    else:  # 0.4+
-        # 0.4: must have all 35 columns including accuracy_discrimination
-        expected = set(LABEL_COLUMNS)
+    if schema_version in ("0.2", "0.3") and "accuracy_discrimination" in present:
+        problems.append(
+            f"schema version {schema_version} must not have "
+            f"'accuracy_discrimination' column (0.4+ only)"
+        )
 
     for col in sorted(expected - present):
         problems.append(f"missing column '{col}'")
-    for col in sorted((present - expected) - {"accuracy_discrimination"}):
+    extra = present - expected
+    if schema_version in ("0.2", "0.3"):
+        extra = extra - {"accuracy_discrimination"}
+    for col in sorted(extra):
         problems.append(f"unexpected extra column '{col}'")
 
-    for name, kind in LABEL_COLUMNS.items():
+    for name, kind in expected_map.items():
         if name not in present:
             continue
         arrow_type = schema.field(name).type
@@ -399,18 +523,27 @@ def validate_labels_schema(schema: pa.Schema, schema_version: str = "0.4") -> No
 def validate_labels_values(df: pd.DataFrame, schema_version: str = "0.4") -> None:
     """Value-level validation of a schema-valid labels frame. Raises ContractError.
 
-    schema_version determines allowed reference_provenance values: 0.2/0.3
-    only allow the first two ("analytic-exact", "numeric-highres"); 0.4
-    allows four; 0.5+ additionally allows "product-self-reference".
+    schema_version determines allowed semantics and reference_provenance values:
+    0.2-0.7 allow legacy SEMANTICS_VALUES; 0.8 enforces the 6-class
+    QUANTITY_CLASSES enum plus scale_src, nrmse, telemetry, and pyproj CRS
+    validation.
     """
     _require_supported_version(schema_version)
     problems: list[str] = []
 
-    bad = set(df["semantics"].dropna()) - set(SEMANTICS_VALUES)
-    if bad:
-        problems.append(
-            f"invalid semantics values {sorted(bad)}; allowed: {list(SEMANTICS_VALUES)}"
-        )
+    if schema_version == "0.8":
+        bad = set(df["semantics"].dropna()) - set(QUANTITY_CLASSES)
+        if bad or df["semantics"].isna().any():
+            problems.append(
+                f"invalid semantics values {sorted(map(str, bad))}; "
+                f"allowed for schema 0.8: {list(QUANTITY_CLASSES)}"
+            )
+    else:
+        bad = set(df["semantics"].dropna()) - set(SEMANTICS_VALUES)
+        if bad:
+            problems.append(
+                f"invalid semantics values {sorted(bad)}; allowed: {list(SEMANTICS_VALUES)}"
+            )
 
     # Version-aware reference_provenance validation. Each version allows
     # exactly the values that existed when it was current -- a newer value
@@ -482,22 +615,62 @@ def validate_labels_values(df: pd.DataFrame, schema_version: str = "0.4") -> Non
         if df["accuracy_discrimination"].isna().any():
             problems.append("column 'accuracy_discrimination' contains null values")
 
+    if schema_version == "0.8":
+        for name in _SCHEMA_08_REQUIRED_FINITE:
+            vals = df[name].to_numpy(dtype=np.float64)
+            if not np.isfinite(vals).all():
+                problems.append(f"column '{name}' must be finite in every row")
+        scale_vals = df["scale_src"].to_numpy(dtype=np.float64)
+        if np.isfinite(scale_vals).all() and (scale_vals <= 0.0).any():
+            problems.append("column 'scale_src' must be strictly positive")
+        for name in _SCHEMA_08_NON_NEGATIVE:
+            vals = df[name].to_numpy(dtype=np.float64)
+            finite = np.isfinite(vals)
+            if (vals[finite] < 0.0).any():
+                problems.append(f"column '{name}' must be non-negative where finite")
+        for name in ("src_crs", "dst_crs"):
+            s = df[name]
+            if s.isna().any() or (s.astype(str).str.strip().str.len() == 0).any():
+                problems.append(f"column '{name}' contains null or empty values")
+            else:
+                for crs_val in sorted(set(s.astype(str))):
+                    try:
+                        validate_crs(crs_val)
+                    except ContractError as exc:
+                        problems.append(f"column '{name}': {exc.problems[0]}")
+        for name in ("src_datum", "dst_datum"):
+            s = df[name]
+            if s.isna().any() or (s.astype(str).str.strip().str.len() == 0).any():
+                problems.append(f"column '{name}' contains null or empty values")
+        bad_dir = set(df["operation_direction"].dropna()) - set(OPERATION_DIRECTIONS)
+        if bad_dir or df["operation_direction"].isna().any():
+            problems.append(
+                f"invalid operation_direction values {sorted(map(str, bad_dir))}; "
+                f"allowed: {list(OPERATION_DIRECTIONS)}"
+            )
+
     if problems:
         raise ContractError(problems)
+
+
+def _infer_schema_version_from_names(names: set[str] | list[str]) -> str:
+    present = set(names)
+    if present & set(SCHEMA_08_EXTRA_COLUMNS):
+        return "0.8"
+    if "accuracy_discrimination" in present:
+        return "0.6"
+    return "0.3"
 
 
 def read_labels(path: str | Path, schema_version: str | None = None) -> pd.DataFrame:
     """Read + fully validate labels.arrow (Arrow IPC file / Feather v2).
 
     schema_version: If None (default), auto-detects from the Arrow schema:
-    "0.6" if accuracy_discrimination column is present (0.4, 0.5 and 0.6 are
-    structurally identical at the labels level, so auto-detect picks the
-    newest matching, value-permissive version -- the same convention that
-    labels every pre-0.4 file "0.3"), else validates under
-    pre-0.4 rules (0.2 and 0.3 are indistinguishable at the labels level —
-    identical schemas and allowed values). When passed explicitly, must be one
-    of SUPPORTED_SCHEMA_VERSIONS and enforces strict validation (a 0.4 file
-    read with explicit "0.2"/"0.3" fails, and vice versa).
+    "0.8" if any Schema 0.8 column is present, "0.6" if accuracy_discrimination
+    column is present (0.4, 0.5, 0.6 and 0.7 are structurally identical at the
+    labels level), else validates under pre-0.4 rules ("0.3"). When passed
+    explicitly, must be one of SUPPORTED_SCHEMA_VERSIONS and enforces strict
+    validation.
 
     The auto-detect default is a convenience for standalone use; SweepExportReader
     passes the manifest's schema_version explicitly (the manifest is authoritative).
@@ -511,9 +684,8 @@ def read_labels(path: str | Path, schema_version: str | None = None) -> pd.DataF
     except pa.ArrowInvalid as exc:
         raise ContractError(f"{path.name} is not a valid Arrow IPC file: {exc}") from exc
 
-    # Auto-detect schema_version if not explicitly provided
     if schema_version is None:
-        schema_version = "0.6" if "accuracy_discrimination" in table.schema.names else "0.3"
+        schema_version = _infer_schema_version_from_names(table.schema.names)
     else:
         _require_supported_version(schema_version)
 
@@ -526,23 +698,18 @@ def read_labels(path: str | Path, schema_version: str | None = None) -> pd.DataF
 def write_labels(df: pd.DataFrame, path: str | Path, schema_version: str | None = None) -> None:
     """Write a labels frame as an Arrow IPC file with the canonical schema.
 
-    schema_version: If None, inferred from the dataframe: if accuracy_discrimination
-    is present, uses 0.6 (structurally identical to 0.4 and 0.5, value-permissive);
-    otherwise uses 0.3. Must be one of SUPPORTED_SCHEMA_VERSIONS
-    if specified explicitly. Determines which columns are written (0.2/0.3 exclude
-    accuracy_discrimination; 0.4+ include it).
+    schema_version: If None, inferred from the dataframe columns ("0.8" if any
+    Schema 0.8 column is present, "0.6" if accuracy_discrimination is present,
+    otherwise "0.3"). Must be one of SUPPORTED_SCHEMA_VERSIONS if specified
+    explicitly.
     """
     if schema_version is None:
-        schema_version = "0.6" if "accuracy_discrimination" in df.columns else "0.3"
+        schema_version = _infer_schema_version_from_names(list(df.columns))
 
     _require_supported_version(schema_version)
 
-    # Ensure accuracy_discrimination state matches schema_version
     has_accuracy_col = "accuracy_discrimination" in df.columns
     if schema_version in ("0.2", "0.3"):
-        # 0.2/0.3: must not have accuracy_discrimination. If present and explicit,
-        # it's a caller bug (silent drop would hide it). None-inferred path is safe
-        # (we inferred "0.3" because the column was absent).
         if has_accuracy_col:
             raise ContractError(
                 f"cannot write schema {schema_version} with accuracy_discrimination column "
@@ -550,16 +717,74 @@ def write_labels(df: pd.DataFrame, path: str | Path, schema_version: str | None 
                 f"(The None-inferred inference path is safe — accuracy_discrimination absence "
                 f"would have inferred 0.3.)"
             )
-        df_to_write = df
-    else:  # 0.4+
-        df_to_write = df
+    if schema_version != "0.8":
+        extra_08 = sorted(set(df.columns) & set(SCHEMA_08_EXTRA_COLUMNS))
+        if extra_08:
+            raise ContractError(
+                f"cannot write schema {schema_version} with Schema 0.8 columns present: "
+                f"{extra_08}; drop them or write schema 0.8."
+            )
 
     table = pa.Table.from_pandas(
-        df_to_write, schema=labels_arrow_schema(schema_version=schema_version), preserve_index=False
+        df, schema=labels_arrow_schema(schema_version=schema_version), preserve_index=False
     )
     with pa.OSFile(str(path), "wb") as sink:
         with pa.ipc.new_file(sink, table.schema) as writer:
             writer.write_table(table)
+
+
+def read_labels_parquet(path: str | Path, schema_version: str | None = None) -> pd.DataFrame:
+    """Read + fully validate a Parquet labels file or directory of ``part-*.parquet`` shards."""
+    target = Path(path)
+    if target.is_dir():
+        shard_paths = sorted(target.glob("*.parquet"))
+        if not shard_paths:
+            raise ContractError(f"labels directory {target.name} contains no .parquet shards")
+    elif target.is_file():
+        shard_paths = [target]
+    else:
+        raise ContractError(f"missing labels parquet path {target.name}")
+
+    tables: list[pa.Table] = []
+    detected_version = schema_version
+    for shard in shard_paths:
+        try:
+            tbl = pq.read_table(shard)
+        except (pa.ArrowInvalid, OSError) as exc:
+            raise ContractError(f"{shard.name} is not a valid Parquet file: {exc}") from exc
+        if detected_version is None:
+            detected_version = _infer_schema_version_from_names(tbl.schema.names)
+        else:
+            _require_supported_version(detected_version)
+        validate_labels_schema(tbl.schema, schema_version=detected_version)
+        tables.append(tbl)
+
+    assert detected_version is not None
+    combined = pa.concat_tables(tables) if len(tables) > 1 else tables[0]
+    df = combined.to_pandas()
+    validate_labels_values(df, schema_version=detected_version)
+    return df
+
+
+def write_labels_parquet(
+    df: pd.DataFrame, path: str | Path, schema_version: str | None = None
+) -> None:
+    """Write a validated labels frame to a Parquet file using the canonical Arrow schema."""
+    if schema_version is None:
+        schema_version = _infer_schema_version_from_names(list(df.columns))
+    _require_supported_version(schema_version)
+    if schema_version != "0.8":
+        extra_08 = sorted(set(df.columns) & set(SCHEMA_08_EXTRA_COLUMNS))
+        if extra_08:
+            raise ContractError(
+                f"cannot write schema {schema_version} with Schema 0.8 columns present: {extra_08}"
+            )
+    table = pa.Table.from_pandas(
+        df, schema=labels_arrow_schema(schema_version=schema_version), preserve_index=False
+    )
+    validate_labels_schema(table.schema, schema_version=schema_version)
+    validate_labels_values(table.to_pandas(), schema_version=schema_version)
+    pq.write_table(table, Path(path), compression="snappy")
 
 
 def filter_discriminating_labels(df: pd.DataFrame) -> pd.DataFrame:
@@ -847,11 +1072,86 @@ def _validate_block_labels(
             problems.append(f"{prefix} valid area '{name}' has no '{partner}'")
 
 
+def _validate_schema_08_grids(ds: xr.Dataset, config_id: str, problems: list[str]) -> None:
+    """Validate Schema 0.8 pair grid shapes (refinement, coarsening, shifted, projected)."""
+    prefix = f"pair '{config_id}':"
+    ny, nx = ds["fine_truth"].shape
+    nys, nxs = ds["coarse"].shape
+    if ny == 0 or nx == 0:
+        problems.append(f"{prefix} fine grid {(ny, nx)} is empty")
+        return
+    if nys == 0 or nxs == 0:
+        problems.append(f"{prefix} coarse grid {(nys, nxs)} is empty")
+        return
+
+    same_shape = (nys, nxs) == (ny, nx)
+    nests_refine = ny % nys == 0 and nx % nxs == 0 and ny // nys == nx // nxs and nys < ny
+    nests_coarsen = nys % ny == 0 and nxs % nx == 0 and nys // ny == nxs // nx and nys > ny
+    src_coarser = nys < ny and nxs < nx
+    src_finer = nys > ny and nxs > nx
+
+    src_crs = ds.attrs.get("src_crs")
+    dst_crs = ds.attrs.get("dst_crs")
+    cross_crs = src_crs is not None and dst_crs is not None and str(src_crs) != str(dst_crs)
+    curvilinear = is_curvilinear_source(ds) or ds["lat"].ndim == 2 or ds["lon"].ndim == 2
+
+    if same_shape:
+        _validate_block_labels(ds, config_id, False, problems)
+        return
+
+    if nests_coarsen:
+        _validate_block_labels(ds, config_id, False, problems)
+        return
+
+    if src_finer:
+        if not (curvilinear or cross_crs):
+            before = len(problems)
+            edges = {
+                name: _validate_bounds(ds, name, dims, prefix, problems)
+                for name, dims in PAIR_BOUNDS.items()
+            }
+            if len(problems) == before:
+                for axis in ("lat", "lon"):
+                    fine_e = edges[f"{axis}_bounds"][[0, -1]]
+                    coarse_e = edges[f"{axis}_src_bounds"][[0, -1]]
+                    if not np.allclose(fine_e, coarse_e, rtol=0.0, atol=1e-9):
+                        problems.append(
+                            f"{prefix} {axis} outer edges differ between the source grid "
+                            f"{coarse_e.tolist()} and the target grid {fine_e.tolist()}"
+                        )
+        _validate_block_labels(ds, config_id, False, problems)
+        return
+
+    if src_coarser:
+        shape_ok = nests_refine
+        if not shape_ok:
+            if curvilinear or cross_crs:
+                shape_ok = True
+            else:
+                shape_ok = _validate_unnested_grids(ds, config_id, problems)
+        if shape_ok:
+            has_block_vars = any(
+                str(name).startswith((BLOCK_DEFECT_PREFIX, BLOCK_VALID_AREA_PREFIX))
+                for name in ds.data_vars
+            )
+            require_blocks = not cross_crs and not curvilinear
+            if require_blocks or has_block_vars:
+                _validate_block_labels(ds, config_id, True, problems)
+        return
+
+    # Mixed axis directions (e.g., finer on one axis and coarser on the other).
+    if not (curvilinear or cross_crs):
+        for name, dims in PAIR_BOUNDS.items():
+            _validate_bounds(ds, name, dims, prefix, problems)
+    _validate_block_labels(ds, config_id, False, problems)
+
+
 def validate_pair_dataset(ds: xr.Dataset, config_id: str, *, schema_version: str) -> None:
     """Validate one pair store's structure. Raises ContractError."""
     _require_supported_version(schema_version)
     problems: list[str] = []
     prefix = f"pair '{config_id}':"
+    is_08 = schema_version == "0.8"
 
     for var, dims in PAIR_VARS.items():
         if var not in ds.data_vars:
@@ -863,10 +1163,14 @@ def validate_pair_dataset(ds: xr.Dataset, config_id: str, *, schema_version: str
     for coord, dims in PAIR_COORDS.items():
         if coord not in ds.coords:
             problems.append(f"{prefix} missing coordinate '{coord}'")
-        elif tuple(ds[coord].dims) != dims:
-            problems.append(
-                f"{prefix} coordinate '{coord}' has dims {tuple(ds[coord].dims)}, expected {dims}"
-            )
+        else:
+            actual_dims = tuple(ds[coord].dims)
+            if is_08 and actual_dims == ("y", "x"):
+                continue
+            if actual_dims != dims:
+                problems.append(
+                    f"{prefix} coordinate '{coord}' has dims {actual_dims}, expected {dims}"
+                )
     if "coarse" in ds.data_vars:
         _validate_source_coords(ds, config_id, problems)
 
@@ -876,10 +1180,31 @@ def validate_pair_dataset(ds: xr.Dataset, config_id: str, *, schema_version: str
     for attr in PAIR_REQUIRED_ATTRS:
         if attr not in ds.attrs:
             problems.append(f"{prefix} missing dataset attr '{attr}'")
-    if ds.attrs.get("crs") is not None and ds.attrs.get("crs") != "EPSG:4326":
-        problems.append(f"{prefix} attr crs must be 'EPSG:4326', got {ds.attrs.get('crs')!r}")
-    if "semantics" in ds.attrs and ds.attrs["semantics"] not in SEMANTICS_VALUES:
-        problems.append(f"{prefix} attr semantics {ds.attrs['semantics']!r} invalid")
+
+    if is_08:
+        if "crs" in ds.attrs:
+            try:
+                validate_crs(ds.attrs["crs"])
+            except ContractError as exc:
+                problems.append(f"{prefix} attr crs {exc.problems[0]}")
+        for crs_attr in ("src_crs", "dst_crs"):
+            if crs_attr in ds.attrs:
+                try:
+                    validate_crs(ds.attrs[crs_attr])
+                except ContractError as exc:
+                    problems.append(f"{prefix} attr {crs_attr} {exc.problems[0]}")
+        if "semantics" in ds.attrs and ds.attrs["semantics"] not in QUANTITY_CLASSES:
+            problems.append(
+                f"{prefix} attr semantics {ds.attrs['semantics']!r} invalid for schema 0.8; "
+                f"allowed: {list(QUANTITY_CLASSES)}"
+            )
+    else:
+        if ds.attrs.get("crs") is not None and ds.attrs.get("crs") != "EPSG:4326":
+            problems.append(
+                f"{prefix} attr crs must be 'EPSG:4326', got {ds.attrs.get('crs')!r}"
+            )
+        if "semantics" in ds.attrs and ds.attrs["semantics"] not in SEMANTICS_VALUES:
+            problems.append(f"{prefix} attr semantics {ds.attrs['semantics']!r} invalid")
 
     if not problems and {"coarse", "fine_truth"} <= set(ds.data_vars):
         ny, nx = ds["fine_truth"].shape
@@ -891,6 +1216,8 @@ def validate_pair_dataset(ds: xr.Dataset, config_id: str, *, schema_version: str
                     f"{prefix} fine grid {(ny, nx)} is not an integer refinement of "
                     f"coarse grid {(nys, nxs)}"
                 )
+        elif is_08:
+            _validate_schema_08_grids(ds, config_id, problems)
         elif ny == 0 or nx == 0:
             problems.append(f"{prefix} fine grid {(ny, nx)} is empty")
         else:
@@ -903,20 +1230,15 @@ def validate_pair_dataset(ds: xr.Dataset, config_id: str, *, schema_version: str
 
 
 class SweepExportReader:
-    """Validating reader for a sweep export directory."""
+    """Validating reader for a sweep export directory (legacy and Schema 0.8 sharded)."""
 
     def __init__(self, root: str | Path, *, require_pairs: bool = True):
         """Validate and open a sweep export.
 
         ``require_pairs`` (default ``True``) keeps the reader fail-closed on a
-        missing ``pairs/`` directory or any missing ``pairs/<config_id>.nc``,
-        which is the contract every producer (omni-gridder's exporter,
-        ``TierBSweepWriter``) is held to. Pass ``require_pairs=False`` only
-        for a deliberately labels-only copy of an export, such as the
-        course-safe sample under ``data/course_sample/``, where the pair
-        store is omitted for size: manifest and labels are still validated
-        exactly as before, and ``load_pair``/``iter_pairs`` will raise on
-        use. This is an explicit opt-in at the call site, never a fallback.
+        missing ``pairs/`` directory or any missing pair entry. Pass
+        ``require_pairs=False`` only for a deliberately labels-only copy of an
+        export, such as the course-safe sample under ``data/course_sample/``.
         """
         self.root = Path(root)
         self.require_pairs = bool(require_pairs)
@@ -935,11 +1257,42 @@ class SweepExportReader:
         except Exception as exc:
             raise ContractError(f"manifest.json failed validation: {exc}") from exc
 
-        self.labels = read_labels(
-            self.root / "labels.arrow", schema_version=self.manifest.schema_version
+        sharded_formats = {"sharded-parquet-nc", "sharded-parquet-zarr"}
+        self._sharded = (
+            self.manifest.storage_format in sharded_formats
+            or (
+                self.manifest.schema_version == "0.8"
+                and (self.root / "labels").is_dir()
+                and not (self.root / "labels.arrow").is_file()
+            )
         )
+        if self._sharded and self.manifest.schema_version != "0.8":
+            raise ContractError(
+                f"sharded storage_format is only supported in schema 0.8, "
+                f"got schema {self.manifest.schema_version!r}"
+            )
+
+        self._pair_index: dict[str, dict[str, str]] | None = None
+        if self._sharded:
+            labels_dir = self.root / "labels"
+            shard_files = sorted(labels_dir.glob("*.parquet")) if labels_dir.is_dir() else []
+            self.labels = read_labels_parquet(
+                labels_dir, schema_version=self.manifest.schema_version
+            )
+        else:
+            shard_files = []
+            self.labels = read_labels(
+                self.root / "labels.arrow", schema_version=self.manifest.schema_version
+            )
 
         problems: list[str] = []
+        if self._sharded and self.manifest.n_label_shards is not None:
+            if len(shard_files) != self.manifest.n_label_shards:
+                problems.append(
+                    f"labels/ has {len(shard_files)} parquet shard(s), "
+                    f"manifest says {self.manifest.n_label_shards}"
+                )
+
         sweep_ids = set(self.labels["sweep_id"])
         if sweep_ids != {self.manifest.sweep_id}:
             problems.append(
@@ -965,6 +1318,41 @@ class SweepExportReader:
         if self.require_pairs:
             if not pairs_dir.is_dir():
                 problems.append("missing pairs/ directory")
+            elif self._sharded:
+                index_path = pairs_dir / "index.json"
+                if not index_path.is_file():
+                    problems.append("missing pairs/index.json for sharded export")
+                else:
+                    try:
+                        parsed_index = json.loads(index_path.read_text())
+                    except json.JSONDecodeError as exc:
+                        problems.append(f"pairs/index.json is not valid JSON: {exc}")
+                        parsed_index = None
+                    if not isinstance(parsed_index, dict):
+                        if parsed_index is not None:
+                            problems.append("pairs/index.json must be a JSON object")
+                    else:
+                        self._pair_index = parsed_index
+                        referenced_shards: set[str] = set()
+                        for config_id in self.config_ids():
+                            entry = parsed_index.get(config_id)
+                            if not isinstance(entry, dict) or "shard" not in entry:
+                                problems.append(
+                                    f"pairs/index.json missing shard mapping for '{config_id}'"
+                                )
+                                continue
+                            shard_name = str(entry["shard"])
+                            referenced_shards.add(shard_name)
+                            if not (pairs_dir / shard_name).exists():
+                                problems.append(f"missing pair shard pairs/{shard_name}")
+                        if (
+                            self.manifest.n_pair_shards is not None
+                            and len(referenced_shards) != self.manifest.n_pair_shards
+                        ):
+                            problems.append(
+                                f"pairs/ references {len(referenced_shards)} shard(s), "
+                                f"manifest says {self.manifest.n_pair_shards}"
+                            )
             else:
                 for config_id in self.config_ids():
                     if not (pairs_dir / f"{config_id}.nc").is_file():
@@ -976,17 +1364,52 @@ class SweepExportReader:
     def config_ids(self) -> list[str]:
         return sorted(self.labels["config_id"].unique())
 
-    def load_pair(self, config_id: str) -> xr.Dataset:
+    def _open_pair_dataset(self, config_id: str) -> xr.Dataset:
+        if self._sharded:
+            if self._pair_index is None:
+                index_path = self.root / "pairs" / "index.json"
+                if not index_path.is_file():
+                    raise ContractError("missing pairs/index.json for sharded export")
+                self._pair_index = json.loads(index_path.read_text())
+            entry = self._pair_index.get(config_id)
+            if not isinstance(entry, dict) or "shard" not in entry:
+                raise ContractError(f"missing pair shard entry for '{config_id}'")
+            shard_path = self.root / "pairs" / str(entry["shard"])
+            if not shard_path.exists():
+                raise ContractError(f"missing pair shard pairs/{entry['shard']}")
+            group = str(entry.get("group", config_id))
+            fmt = str(entry.get("format", "h5netcdf"))
+            if fmt == "zarr":
+                with xr.open_dataset(shard_path, engine="zarr", group=group) as handle:
+                    return handle.load()
+            with xr.open_dataset(shard_path, engine="h5netcdf", group=group) as handle:
+                return handle.load()
+
         path = self.root / "pairs" / f"{config_id}.nc"
         if not path.is_file():
             raise ContractError(f"missing pair store pairs/{config_id}.nc")
         with xr.open_dataset(path, engine="h5netcdf") as handle:
-            ds = handle.load()
+            return handle.load()
+
+    def load_pair(self, config_id: str) -> xr.Dataset:
+        ds = self._open_pair_dataset(config_id)
         validate_pair_dataset(ds, config_id, schema_version=self.manifest.schema_version)
-        if (
-            self.manifest.schema_version not in _NESTED_ONLY_VERSIONS
-            and ds["coarse"].shape != ds["fine_truth"].shape
-        ):
+        nys, nxs = ds["coarse"].shape
+        ny, nx = ds["fine_truth"].shape
+        check_blocks = False
+        if self.manifest.schema_version == "0.8":
+            has_blocks = any(
+                str(name).startswith(BLOCK_DEFECT_PREFIX) for name in ds.data_vars
+            )
+            check_blocks = has_blocks or (nys < ny and nxs < nx and not is_curvilinear_source(ds))
+            src_crs = ds.attrs.get("src_crs")
+            dst_crs = ds.attrs.get("dst_crs")
+            if src_crs is not None and dst_crs is not None and str(src_crs) != str(dst_crs):
+                check_blocks = has_blocks
+        elif self.manifest.schema_version not in _NESTED_ONLY_VERSIONS:
+            check_blocks = (nys, nxs) != (ny, nx)
+
+        if check_blocks:
             labelled = set(self.labels_for_config(config_id)["method"])
             stored = {
                 str(name).removeprefix(BLOCK_DEFECT_PREFIX)

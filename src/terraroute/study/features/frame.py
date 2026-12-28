@@ -42,7 +42,11 @@ from types import MappingProxyType
 import numpy as np
 import pandas as pd
 
-from terraroute.data.contract import SweepExportReader, filter_discriminating_labels
+from terraroute.data.contract import (
+    SweepExportReader,
+    filter_discriminating_labels,
+    normalize_quantity_class,
+)
 from terraroute.data.family_split import (
     read_event_index,
     read_split_assignments,
@@ -86,6 +90,29 @@ LADDER_NUMERIC_INPUTS = (*_GROUND_DISTANCES, *_SOURCE_FIELD)
 LADDER_CATEGORICAL_INPUTS = tuple(TIERB_CATEGORICAL_FEATURES)
 LADDER_OUTCOMES = tuple(TIERB_OUTCOMES)
 
+# Schema 0.8 extends the stationary pre-execution inputs with pre-execution
+# source scale (strictly computed from coarse source, never reference) and
+# operation/CRS/datum metadata, while keeping all reference-scored metrics
+# and telemetry strictly in outcomes.
+SCHEMA_08_NUMERIC_INPUTS = (*LADDER_NUMERIC_INPUTS, "scale_src")
+SCHEMA_08_CATEGORICAL_INPUTS = (
+    *LADDER_CATEGORICAL_INPUTS,
+    "operation_direction",
+    "src_crs",
+    "dst_crs",
+    "src_datum",
+    "dst_datum",
+)
+SCHEMA_08_OUTCOMES = (
+    *LADDER_OUTCOMES,
+    "nrmse",
+    "wall_time_ms",
+    "peak_rss_mb",
+    "vector_rmse",
+    "vector_curl_rmse",
+    "vector_divergence_rmse",
+)
+
 
 @dataclass(frozen=True)
 class LadderFrame:
@@ -116,14 +143,15 @@ def load_ladder_frame(
     *,
     splits: tuple[str, ...] = DEFAULT_SPLITS,
     require_pairs: bool = True,
+    include_schema_08_columns: bool | None = None,
 ) -> LadderFrame:
     """Read one export as a :class:`LadderFrame` holding the rows of ``splits``.
 
     Calibration and test rows are returned only when ``splits`` names them.
     A ``split_assignments.csv`` in the export is a frozen record and is kept
     as it is, with its ``family_key`` as the family. An export without one
-    takes each config's family from ``event_index.json`` (schema 0.7) and its
-    split from :func:`assign_split`. An export with neither is refused.
+    takes each config's family from ``event_index.json`` (schema 0.7/0.8) and
+    its split from :func:`assign_split`. An export with neither is refused.
 
     An export whose manifest carries the confirmatory stamp is held-out data.
     It is refused unless ``splits`` names ``"test"``, and every family in it
@@ -131,6 +159,12 @@ def load_ladder_frame(
 
     ``require_pairs=False`` opens a labels-only copy such as the course
     sample; every other check of ``SweepExportReader`` still runs.
+
+    ``include_schema_08_columns`` defaults to ``None``, which includes the
+    Schema 0.8 pre-execution columns and outcomes automatically when reading a
+    Schema 0.8 export and preserves the exact 18-input / 10-outcome Study 1
+    frame for Schema 0.2–0.7 exports. Passing ``False`` projects a Schema 0.8
+    export to the Study 1 ladder columns.
     """
     unknown = sorted(set(splits) - set(SPLITS))
     if unknown:
@@ -154,11 +188,31 @@ def load_ladder_frame(
         raise ValueError(f"{len(unsplit)} config(s) have no split, the first being {unsplit[0]}")
     keep = keys["split"].isin(splits)
     labels = labels[keep].reset_index(drop=True)
+
+    is_08 = reader.manifest.schema_version == "0.8"
+    if include_schema_08_columns is True and not is_08:
+        raise ValueError(
+            f"include_schema_08_columns=True requires a schema 0.8 export, "
+            f"got schema {reader.manifest.schema_version!r}"
+        )
+    use_08 = is_08 if include_schema_08_columns is None else include_schema_08_columns
+    outcomes_cols = list(SCHEMA_08_OUTCOMES if use_08 else LADDER_OUTCOMES)
     return LadderFrame(
         keys=keys[keep].reset_index(drop=True),
-        inputs=_inputs(labels),
-        outcomes=labels[list(LADDER_OUTCOMES)],
+        inputs=_inputs(labels, schema_08=use_08),
+        outcomes=labels[outcomes_cols],
         splits=tuple(splits),
+    )
+
+
+def normalize_frame_semantics(frame: LadderFrame) -> LadderFrame:
+    """Return a copy of ``frame`` with ``inputs['semantics']`` mapped to ``QuantityClass``."""
+    mapped = frame.inputs["semantics"].map(normalize_quantity_class)
+    return LadderFrame(
+        frame.keys,
+        frame.inputs.assign(semantics=mapped),
+        frame.outcomes,
+        frame.splits,
     )
 
 
@@ -183,7 +237,7 @@ def _family_and_split(export_dir: Path, config_ids: pd.Series) -> pd.DataFrame:
     return pd.DataFrame({"family": family, "split": family.map(split_of)})
 
 
-def _inputs(labels: pd.DataFrame) -> pd.DataFrame:
+def _inputs(labels: pd.DataFrame, *, schema_08: bool = False) -> pd.DataFrame:
     north_south = KM_PER_DEG
     east_west = KM_PER_DEG * np.cos(np.radians((labels["lat_min"] + labels["lat_max"]) / 2.0))
     distances = pd.DataFrame(
@@ -196,7 +250,13 @@ def _inputs(labels: pd.DataFrame) -> pd.DataFrame:
             "extent_ew_km": (labels["lon_max"] - labels["lon_min"]) * east_west,
         }
     )
-    return pd.concat([distances, labels[[*_SOURCE_FIELD, *LADDER_CATEGORICAL_INPUTS]]], axis=1)
+    if schema_08:
+        source_cols = (*_SOURCE_FIELD, "scale_src")
+        cat_cols = SCHEMA_08_CATEGORICAL_INPUTS
+    else:
+        source_cols = _SOURCE_FIELD
+        cat_cols = LADDER_CATEGORICAL_INPUTS
+    return pd.concat([distances, labels[[*source_cols, *cat_cols]]], axis=1)
 
 
 __all__ = [
@@ -204,10 +264,14 @@ __all__ = [
     "LADDER_CATEGORICAL_INPUTS",
     "LADDER_NUMERIC_INPUTS",
     "LADDER_OUTCOMES",
+    "SCHEMA_08_CATEGORICAL_INPUTS",
+    "SCHEMA_08_NUMERIC_INPUTS",
+    "SCHEMA_08_OUTCOMES",
     "SPLITS",
     "SPLIT_FRACTIONS",
     "SPLIT_SALT",
     "LadderFrame",
     "assign_split",
     "load_ladder_frame",
+    "normalize_frame_semantics",
 ]
