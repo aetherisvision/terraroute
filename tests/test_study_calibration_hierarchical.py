@@ -16,8 +16,13 @@ import pandas as pd
 import pytest
 
 from terraroute.conformal import finite_sample_quantile, grouped_max_radius
-from terraroute.study.calibration.cqr import CqrUpperBound
-from terraroute.study.calibration.hierarchical import family_quantile
+from terraroute.study.calibration.cqr import CqrUpperBound, conformity_scores
+from terraroute.study.calibration.hierarchical import (
+    GLOBAL_STRATUM,
+    MIN_STRATUM_FAMILIES,
+    family_quantile,
+    stratified_family_quantile,
+)
 
 COVERAGE = 0.9
 FAMILIES = 19
@@ -182,3 +187,178 @@ def test_refuses_no_rows():
 def test_refuses_a_coverage_outside_zero_to_one(coverage):
     with pytest.raises(ValueError, match="coverage"):
         _value(coverage=coverage)
+
+
+def _clustered_cqr_draw(
+    rng: np.random.Generator,
+    families: int,
+    *,
+    stratum_shift: float = 0.0,
+    stratum_label: str = "flux_extensive",
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Synthetic clustered-family log-error draw with size-skewed intra-family correlation."""
+    centres = rng.normal(stratum_shift, 1.5, size=families)
+    # Low-error families carry 20 units; high-error families carry 2 units.
+    sizes = np.where(centres < stratum_shift, 20, 2)
+    family_ids = np.repeat(np.arange(families), sizes)
+    unit_ids = np.arange(len(family_ids))
+    # Under-covering base quantile (nominal 70% instead of 90%) so CQR correction must do the work.
+    log_true = np.repeat(centres, sizes) + 0.7 * rng.normal(size=len(family_ids))
+    errors = np.exp(log_true)
+    quantiles = np.full(len(family_ids), stratum_shift + 0.5)
+    strata = np.full(len(family_ids), stratum_label, dtype=object)
+    return errors, quantiles, unit_ids, family_ids, strata
+
+
+def test_split_family_cqr_hits_nominal_coverage_across_500_clustered_family_trials():
+    trials = 500
+    alpha = 0.1
+    coverage = 1.0 - alpha
+    k_per_stratum = 35
+    new_families = 120
+    epsilon = 1e-8
+
+    stratum_a_cov = []
+    stratum_b_cov = []
+    naive_event_cov = []
+
+    for trial in range(trials):
+        rng = np.random.default_rng(10_000 + trial)
+        e_a, q_a, u_a, f_a, s_a = _clustered_cqr_draw(
+            rng, k_per_stratum, stratum_shift=-2.0, stratum_label="flux_extensive"
+        )
+        e_b, q_b, u_b, f_b, s_b = _clustered_cqr_draw(
+            rng, k_per_stratum, stratum_shift=1.0, stratum_label="smooth_intensive"
+        )
+        errors = np.concatenate([e_a, e_b])
+        quantiles = np.concatenate([q_a, q_b])
+        unit_ids = np.concatenate([u_a, u_b + len(u_a)])
+        family_ids = np.concatenate([f_a, f_b + k_per_stratum])
+        strata = np.concatenate([s_a, s_b])
+
+        scores = conformity_scores(
+            errors=errors, quantiles=quantiles, unit_ids=unit_ids, epsilon=epsilon
+        )
+        strat = stratified_family_quantile(
+            scores=scores,
+            unit_ids=unit_ids,
+            family_ids=family_ids,
+            strata=strata,
+            coverage=coverage,
+            min_families=MIN_STRATUM_FAMILIES,
+            on_undersized="fail_closed",
+        )
+        naive_a = grouped_max_radius(scores[: len(e_a)], u_a, coverage)
+
+        te_a, tq_a, tu_a, tf_a, _ = _clustered_cqr_draw(
+            rng, new_families, stratum_shift=-2.0, stratum_label="flux_extensive"
+        )
+        te_b, tq_b, tu_b, tf_b, _ = _clustered_cqr_draw(
+            rng, new_families, stratum_shift=1.0, stratum_label="smooth_intensive"
+        )
+        first_a = np.unique(tf_a, return_index=True)[1]
+        first_b = np.unique(tf_b, return_index=True)[1]
+        ts_a = conformity_scores(
+            errors=te_a[first_a], quantiles=tq_a[first_a], unit_ids=tu_a[first_a], epsilon=epsilon
+        )
+        ts_b = conformity_scores(
+            errors=te_b[first_b], quantiles=tq_b[first_b], unit_ids=tu_b[first_b], epsilon=epsilon
+        )
+
+        stratum_a_cov.append(np.mean(ts_a <= strat.quantile_for("flux_extensive")))
+        stratum_b_cov.append(np.mean(ts_b <= strat.quantile_for("smooth_intensive")))
+        naive_event_cov.append(np.mean(ts_a <= naive_a))
+
+    assert float(np.mean(stratum_a_cov)) >= coverage
+    assert float(np.mean(stratum_b_cov)) >= coverage
+    # Event-level pooling lets large low-error families dominate and under-covers new families.
+    assert float(np.mean(naive_event_cov)) < 0.80
+
+
+def test_stratified_family_quantile_fails_closed_or_coarsens_when_below_30_families():
+    rng = np.random.default_rng(42)
+    # Stratum A: 35 families (meets K_g >= 30)
+    # Stratum B1 & B2: 18 + 16 = 34 families under shared parent "projected"
+    # Stratum C: 5 families under isolated parent "rare" (falls back to global when coarsening)
+    counts = [("A", "A", 35), ("B1", "projected", 18), ("B2", "projected", 16), ("C", "rare", 5)]
+    scores, unit_ids, family_ids, strata, parents = [], [], [], [], []
+    fid = 0
+    for s_label, p_label, k in counts:
+        for _ in range(k):
+            scores.append(rng.normal(loc=0.0 if s_label == "A" else 2.0))
+            unit_ids.append(f"u-{fid}")
+            family_ids.append(f"f-{fid}")
+            strata.append(s_label)
+            parents.append(p_label)
+            fid += 1
+
+    fail_closed = stratified_family_quantile(
+        scores=np.array(scores),
+        unit_ids=np.array(unit_ids),
+        family_ids=np.array(family_ids),
+        strata=np.array(strata),
+        coverage=0.9,
+        min_families=MIN_STRATUM_FAMILIES,
+        coarsen_to=np.array(parents),
+        on_undersized="fail_closed",
+    )
+    assert math.isfinite(fail_closed.quantile_for("A"))
+    assert not fail_closed.strata["A"].fail_closed
+    for small in ("B1", "B2", "C"):
+        assert fail_closed.quantile_for(small) == math.inf
+        assert fail_closed.strata[small].fail_closed
+    assert fail_closed.quantile_for("unseen_stratum") == math.inf
+
+    coarsened = stratified_family_quantile(
+        scores=np.array(scores),
+        unit_ids=np.array(unit_ids),
+        family_ids=np.array(family_ids),
+        strata=np.array(strata),
+        coverage=0.9,
+        min_families=MIN_STRATUM_FAMILIES,
+        coarsen_to=np.array(parents),
+        on_undersized="coarsen",
+    )
+    assert coarsened.strata["A"].coarsened_to is None
+    assert coarsened.strata["B1"].coarsened_to == "projected"
+    assert coarsened.strata["B2"].coarsened_to == "projected"
+    assert coarsened.strata["B1"].effective_families == 34
+    assert coarsened.quantile_for("B1") == coarsened.quantile_for("B2")
+    assert coarsened.strata["C"].coarsened_to == GLOBAL_STRATUM
+    assert coarsened.strata["C"].effective_families == 74
+    assert coarsened.quantile_for("C") == coarsened.global_quantile.value
+    assert coarsened.quantiles_for(np.array(["A", "B1", "unseen"])).tolist() == [
+        coarsened.quantile_for("A"),
+        coarsened.quantile_for("B1"),
+        math.inf,
+    ]
+
+
+def test_stratified_family_quantile_refuses_inconsistent_units_or_parents():
+    scores = np.array([1.0, 2.0, 3.0])
+    units = np.array(["u1", "u1", "u2"])
+    fams = np.array(["f1", "f1", "f2"])
+    strata = np.array(["s1", "s2", "s2"])
+
+    with pytest.raises(ValueError, match="two strata"):
+        stratified_family_quantile(
+            scores=scores, unit_ids=units, family_ids=fams, strata=strata, coverage=0.5
+        )
+    with pytest.raises(ValueError, match="more than one parent"):
+        stratified_family_quantile(
+            scores=scores,
+            unit_ids=np.array(["u1", "u2", "u3"]),
+            family_ids=np.array(["f1", "f2", "f3"]),
+            strata=np.array(["s1", "s1", "s2"]),
+            coarsen_to=np.array(["p1", "p2", "p2"]),
+            coverage=0.5,
+        )
+    with pytest.raises(ValueError, match="min_families"):
+        stratified_family_quantile(
+            scores=scores,
+            unit_ids=np.array(["u1", "u2", "u3"]),
+            family_ids=np.array(["f1", "f2", "f3"]),
+            strata=np.array(["s1", "s1", "s1"]),
+            coverage=0.5,
+            min_families=0,
+        )

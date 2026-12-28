@@ -620,3 +620,250 @@ def test_a_record_that_cannot_get_its_hash_is_not_left_behind(study, loads):
         calibration_run.run(*arguments, **options)
 
     assert not (arguments[2] / calibration_run.RECORD_NAME).exists()
+
+
+def _wave1_frame(
+    families: list[str],
+    split: str,
+    seed: int,
+    *,
+    semantics: str = "flux_extensive",
+) -> LadderFrame:
+    import numpy as np
+    import pandas as pd
+
+    from terraroute.study.features.frame import LADDER_NUMERIC_INPUTS
+
+    rng = np.random.default_rng(seed)
+    methods = ("nearest", "bilinear", "conservative")
+    n_rows = len(families) * len(methods)
+    fam_rep = np.repeat(families, len(methods))
+    cfg_rep = np.repeat([f"{f}-c0" for f in families], len(methods))
+    keys = pd.DataFrame({"config_id": cfg_rep, "family": fam_rep, "split": split})
+    inputs = pd.DataFrame({col: 1.0 for col in LADDER_NUMERIC_INPUTS}, index=keys.index)
+    inputs["gradient_p50"] = rng.uniform(0.1, 0.9, size=n_rows)
+    inputs = inputs.assign(
+        variable="rain",
+        semantics=semantics,
+        src_grid_kind="native",
+        dst_grid_kind="native",
+        method=np.tile(methods, len(families)),
+    )
+    method_arr = inputs["method"].to_numpy()
+    base = np.where(
+        method_arr == "conservative", 0.04, np.where(method_arr == "bilinear", 0.08, 0.25)
+    )
+    nrmse = base * np.exp(0.15 * rng.normal(size=n_rows))
+    defect = np.where(method_arr == "conservative", 1e-6, 0.02)
+    outcomes = pd.DataFrame(
+        {"nrmse": nrmse, "rmse": nrmse * 3.0, "conservation_defect_rel": defect}
+    )
+    return LadderFrame(keys, inputs, outcomes, (split,))
+
+
+def _wave1_doc() -> preregistration.Wave1Preregistration:
+    from terraroute.study.features.frame import SPLIT_FRACTIONS, SPLIT_SALT
+
+    sha = "a" * 64
+    payload = {
+        "schema_version": preregistration.WAVE1_SCHEMA,
+        "prepared": "2026-12-28",
+        "signed_by": ["Aetheris Vision"],
+        "validation_gate": {
+            "stage": "E4b",
+            "validation_status": "completed",
+            "validation_completed_on": "2026-12-28",
+            "validation_summary_sha256": sha,
+            "calibration_started": False,
+        },
+        "holdout_wave1_sha256": sha,
+        "estates": [
+            {
+                "estate": "mrms",
+                "sha256": sha,
+                "validation_scale": 1.0,
+                "validation_scale_name": "pre_exec_source_std",
+                "n_calibration_families": 45,
+            }
+        ],
+        "hypotheses": [
+            {"id": "H1", "statistic": "regret", "comparison": "bilinear", "pass_rule": ">0"},
+            {"id": "H2", "statistic": "cov", "comparison": "0.9", "pass_rule": ">=0.85"},
+            {"id": "H3", "statistic": "sel_risk", "comparison": "0.1", "pass_rule": "<=0.15"},
+            {
+                "id": "H4",
+                "statistic": "env",
+                "comparison": "in",
+                "pass_rule": ">0",
+                "opportunity_check": "check",
+            },
+            {"id": "H6a", "statistic": "dir", "comparison": "coarse", "pass_rule": ">0"},
+        ],
+        "alpha": 0.1,
+        "coverage_levels": [0.9],
+        "metrics": {"nrmse": 1e-8, "conservation_defect_rel": 1e-12},
+        "tolerances": [
+            {
+                "estate": "mrms",
+                "outcome": "nrmse",
+                "scale_normalized": True,
+                "normalization_basis": "pre_exec_source_std",
+                "levels": [0.15, 0.50],
+            },
+            {
+                "estate": "mrms",
+                "outcome": "conservation_defect_rel",
+                "scale_normalized": False,
+                "normalization_basis": "relative_domain_integral",
+                "levels": [0.01, 0.05],
+                "semantics": ["flux_extensive"],
+            },
+        ],
+        "scores": {
+            "primary": "cqr",
+            "secondary": "locally_weighted",
+            "comparison": "constant_radius",
+            "family_statement": "hierarchical split CQR",
+            "per_estate": [
+                {
+                    "estate": "mrms",
+                    "chosen": "cqr",
+                    "event_unit": "config_id",
+                    "family_unit": "family",
+                }
+            ],
+        },
+        "decision": {
+            "margin_grid": [0.0, 0.1, 0.25, 0.5],
+            "loss": "selective_family_violation",
+            "cost_order": METHODS,
+        },
+        "ladder": {
+            "baselines": {"mrms": "fixed_bilinear"},
+            "rungs": [
+                {
+                    "name": "rung 3",
+                    "module": "terraroute.study.baselines.gradient_boosting",
+                    "settings": {"max_iter": 20},
+                    "seeds": [0],
+                    "estates": ["mrms"],
+                    "saved": [
+                        {
+                            "estate": "mrms",
+                            "seed": 0,
+                            "file": "mrms-r3.bin",
+                            "sha256": sha,
+                            "validation_predictions_sha256": sha,
+                        }
+                    ],
+                }
+            ],
+            "upper_quantile": {
+                "name": "upper_quantile",
+                "module": "terraroute.study.calibration.upper_quantile",
+                "settings": {"max_iter": 20},
+                "seeds": [0],
+                "estates": ["mrms"],
+            },
+        },
+        "split": {"salt": SPLIT_SALT, "fractions": dict(SPLIT_FRACTIONS)},
+        "analysis": {
+            "order": "holm",
+            "bootstrap_unit": "family",
+            "bootstrap_resamples": 200,
+            "bootstrap_seed": 7,
+        },
+        "envelope": {
+            "in_analysis": True,
+            "method": "ledoit_wolf_mahalanobis_plus_ensemble_spread",
+            "deterministic_vetoes": ["crs_datum_mismatch"],
+            "model_pin": {
+                "estate": "mrms",
+                "seed": 0,
+                "file": "mrms-env.bin",
+                "sha256": sha,
+                "validation_predictions_sha256": sha,
+            },
+            "statement": "H4 applicability envelope",
+        },
+        "confirmatory_tests": {
+            "familywise_alpha": 0.05,
+            "sided": "one-sided",
+            "holm_family": ["H1", "H2", "H3", "H4", "H6a"],
+            "coverage_margin": 0.05,
+            "risk_margin": 0.05,
+            "selective_risk_delta": 0.05,
+            "min_families": 30,
+            "min_execution_share": 0.05,
+            "h1_min_effect": 0.0,
+            "h2_unit": "family",
+            "h3_levels": "every_non_vacuous",
+            "h1_rungs": {"mrms": "rung 3"},
+        },
+    }
+    return preregistration.build_wave1_preregistration(payload)
+
+
+def test_calibrate_wave1_estate_runs_nrmse_grid_stratified_cqr_and_ltt_rcps():
+    doc = _wave1_doc()
+    train = _wave1_frame([f"tr-{i}" for i in range(60)], "train", seed=1)
+    val = _wave1_frame([f"va-{i}" for i in range(20)], "validation", seed=2)
+    cal_big = _wave1_frame([f"ca-{i}" for i in range(45)], "calibration", seed=3)
+    cal_small = _wave1_frame(
+        [f"cb-{i}" for i in range(8)], "calibration", seed=4, semantics="smooth_intensive"
+    )
+    import pandas as pd
+
+    cal = LadderFrame(
+        pd.concat([cal_big.keys, cal_small.keys], ignore_index=True),
+        pd.concat([cal_big.inputs, cal_small.inputs], ignore_index=True),
+        pd.concat([cal_big.outcomes, cal_small.outcomes], ignore_index=True),
+        ("calibration",),
+    )
+
+    rec = calibration_run.calibrate_wave1_estate(
+        doc,
+        "mrms",
+        train,
+        cal,
+        validation=val,
+        stratum_col="semantics",
+        on_undersized="fail_closed",
+        bootstrap_resamples=100,
+    )
+
+    # Record must be strictly JSON serializable without NaN.
+    encoded = json.dumps(rec, allow_nan=False)
+    assert encoded
+    assert rec["schema_version"] == calibration_run.WAVE1_SCHEMA
+    assert rec["score_outcome"] == "nrmse"
+    assert set(rec["models_fixed"]) == {
+        "point",
+        "spread",
+        "upper_quantile:nrmse",
+        "upper_quantile:conservation_defect_rel",
+    }
+    strata = rec["stratified_cqr"]["0.9"]["strata"]
+    assert strata["flux_extensive"]["fail_closed"] is False
+    assert strata["smooth_intensive"]["fail_closed"] is True
+    assert strata["smooth_intensive"]["value"] == "inf"
+    assert len(rec["margins"]) == 2
+    for level_rec in rec["margins"]:
+        assert level_rec["ltt_rcps_selective"]["controls_selective_risk"] is True
+        assert level_rec["marginal_crc"]["controls_selective_risk"] is False
+        assert "bootstrap_upper" in level_rec["marginal_crc_selective_audit"]
+    # The relaxed tolerance level (0.50 nrmse, 0.05 defect) certifies a finite non-negative margin.
+    relaxed = rec["margins"][1]["ltt_rcps_selective"]
+    assert isinstance(relaxed["margin"], float) and relaxed["margin"] >= 0.0
+    assert relaxed["clopper_pearson_upper"] <= doc.alpha
+
+
+def test_calibrate_wave1_estate_refuses_family_overlap_and_bad_splits():
+    doc = _wave1_doc()
+    train = _wave1_frame([f"f-{i}" for i in range(35)], "train", seed=1)
+    overlap_cal = _wave1_frame(["f-0", *[f"c-{i}" for i in range(34)]], "calibration", seed=2)
+
+    with pytest.raises(calibration_run.RunRefused, match="disjoint"):
+        calibration_run.calibrate_wave1_estate(doc, "mrms", train, overlap_cal)
+    with pytest.raises(calibration_run.RunRefused, match="calibration rows only"):
+        calibration_run.calibrate_wave1_estate(doc, "mrms", train, train)

@@ -320,3 +320,221 @@ def test_losses_refuse_no_rows():
 def test_the_margin_refuses_an_alpha_outside_zero_to_one(alpha):
     with pytest.raises(ValueError, match="alpha"):
         risk_control.select_margin(**ROWS, margins=MARGINS, alpha=alpha)
+
+
+def test_clopper_pearson_upper_matches_exact_binomial_tails():
+    from scipy.stats import binom
+
+    assert risk_control.clopper_pearson_upper(0, 0, 0.05) == 1.0
+    assert risk_control.clopper_pearson_upper(10, 10, 0.05) == 1.0
+    # Zero violations at K=30 certifies alpha=0.10 at 95% confidence; K=28 does not.
+    u30 = risk_control.clopper_pearson_upper(0, 30, 0.05)
+    u28 = risk_control.clopper_pearson_upper(0, 28, 0.05)
+    assert u30 == pytest.approx(1.0 - 0.05 ** (1.0 / 30.0))
+    assert u30 < 0.10 < u28
+
+    for v, n, delta in [(1, 50, 0.05), (3, 120, 0.01), (7, 80, 0.10)]:
+        ucb = risk_control.clopper_pearson_upper(v, n, delta)
+        assert binom.cdf(v, n, ucb) == pytest.approx(delta, abs=1e-10)
+
+
+@pytest.mark.parametrize(
+    ("v", "n", "delta"),
+    [(-1, 10, 0.05), (11, 10, 0.05), (0, -1, 0.05), (0, 10, 0.0), (0, 10, 1.0), (True, 10, 0.05)],
+)
+def test_clopper_pearson_upper_refuses_invalid_inputs(v, n, delta):
+    with pytest.raises(ValueError):
+        risk_control.clopper_pearson_upper(v, n, delta)
+
+
+def test_select_selective_margin_enforces_non_negative_margins_and_min_executed_families():
+    n_fams = 40
+    rows = {
+        "headroom": np.full(n_fams, 2.0),
+        "breaks": np.zeros(n_fams, dtype=bool),
+        "cost": np.zeros(n_fams),
+        "event_ids": np.arange(n_fams),
+        "family_ids": np.arange(n_fams),
+    }
+
+    with pytest.raises(ValueError, match="non-negative"):
+        risk_control.select_selective_margin(
+            **rows, margins=np.array([-0.1, 0.0, 0.5]), alpha=0.1, delta=0.05
+        )
+
+    # Only 25 executing families (< K_min=30) must fail closed to +inf even with 0 violations.
+    small = {name: val[:25] for name, val in rows.items()}
+    too_few = risk_control.select_selective_margin(
+        **small,
+        margins=np.array([0.0, 0.5]),
+        alpha=0.1,
+        delta=0.05,
+        min_executed_families=30,
+    )
+    assert too_few.value == math.inf
+    assert too_few.executed_families == 0
+
+    enough = risk_control.select_selective_margin(
+        **rows,
+        margins=np.array([0.0, 0.5]),
+        alpha=0.1,
+        delta=0.05,
+        min_executed_families=30,
+    )
+    assert enough.value == 0.0
+    assert enough.executed_families == n_fams
+    assert enough.violated_families == 0
+    assert enough.clopper_pearson_upper <= 0.1
+
+
+def test_select_selective_margin_uses_family_clusters_not_inflated_event_counts():
+    # 10 families x 10 events each = 100 events, but only 10 exchangeable families (< K_min=30).
+    family_ids = np.repeat(np.arange(10), 10)
+    event_ids = np.arange(100)
+    res = risk_control.select_selective_margin(
+        headroom=np.full(100, 1.0),
+        breaks=np.zeros(100, dtype=bool),
+        cost=np.zeros(100),
+        event_ids=event_ids,
+        family_ids=family_ids,
+        margins=np.array([0.0]),
+        alpha=0.1,
+        delta=0.05,
+        min_executed_families=30,
+    )
+    assert res.value == math.inf
+    assert res.total_families == 10
+
+
+def test_marginal_crc_does_not_bound_selective_risk_whereas_ltt_rcps_and_audit_expose_it():
+    # 200 families, 1 event each:
+    # - 160 families have headroom = -1.0 (never execute at lambda >= 0)
+    # - 40 families have headroom = 0.5 (execute at lambda = 0.0) and 16 of them break!
+    # Marginal joint risk at lambda=0: 16/200 = 0.08 (corrected (16+1)/201 = 0.0846 <= 0.10!)
+    # Conditional selective risk at lambda=0: 16/40 = 0.40 >> 0.10!
+    n_fams = 200
+    hr = np.concatenate([np.full(160, -1.0), np.full(40, 0.5)])
+    brk = np.zeros(n_fams, dtype=bool)
+    brk[160:176] = True
+    ids = np.arange(n_fams)
+    grid = np.array([0.0, 1.0])
+
+    marginal = risk_control.select_margin(
+        headroom=hr, breaks=brk, cost=np.zeros(n_fams), event_ids=ids, margins=grid, alpha=0.1
+    )
+    selective = risk_control.select_selective_margin(
+        headroom=hr,
+        breaks=brk,
+        cost=np.zeros(n_fams),
+        event_ids=ids,
+        family_ids=ids,
+        margins=grid,
+        alpha=0.1,
+        delta=0.05,
+        min_executed_families=30,
+    )
+    audit = risk_control.audit_selective_risk(
+        headroom=hr,
+        breaks=brk,
+        cost=np.zeros(n_fams),
+        event_ids=ids,
+        family_ids=ids,
+        margin=marginal.value,
+        delta=0.05,
+        n_resamples=500,
+        bootstrap_seed=0,
+    )
+
+    assert marginal.value == 0.0
+    assert selective.value == math.inf  # refuses unsafe 40% selective risk!
+    assert audit.marginal_risk == pytest.approx(16 / 200)
+    assert audit.selective_risk == pytest.approx(16 / 40)
+    assert audit.clopper_pearson_upper > 0.50
+    assert audit.bootstrap_upper > 0.45
+
+
+def test_select_selective_margin_controls_selective_risk_at_confidence_1_minus_delta():
+    alpha = 0.10
+    delta = 0.05
+    grid = np.array([0.0, 0.5, 1.0, 1.5])
+    # True family selective violation rates across the grid (non-monotone at 0.5!):
+    true_rates = {0.0: 0.25, 0.5: 0.18, 1.0: 0.02, 1.5: 0.01}
+    n_families = 180
+    trials = 250
+    false_certifications = 0
+    finite_selections = 0
+
+    for seed in range(trials):
+        rng = np.random.default_rng(5000 + seed)
+        # Each family has 1 event whose cheapest supported plan changes along the grid.
+        hr_rows, brk_rows, cost_rows, ev_rows, fam_rows = [], [], [], [], []
+        for f in range(n_families):
+            # 4 candidate plans with increasing headroom and cost, matching grid steps.
+            for idx, m in enumerate(grid):
+                hr_rows.append(m + 0.25)
+                brk_rows.append(bool(rng.random() < true_rates[float(m)]))
+                cost_rows.append(float(idx))
+                ev_rows.append(f)
+                fam_rows.append(f)
+
+        selected = risk_control.select_selective_margin(
+            headroom=np.array(hr_rows),
+            breaks=np.array(brk_rows, dtype=bool),
+            cost=np.array(cost_rows),
+            event_ids=np.array(ev_rows),
+            family_ids=np.array(fam_rows),
+            margins=grid,
+            alpha=alpha,
+            delta=delta,
+            min_executed_families=30,
+            multiple_testing="bonferroni",
+        )
+        if math.isfinite(selected.value):
+            finite_selections += 1
+            if true_rates[selected.value] > alpha:
+                false_certifications += 1
+
+    assert finite_selections > 200
+    assert false_certifications / trials <= delta
+
+
+def test_select_selective_margin_fixed_sequence_and_refusals():
+    n_fams = 50
+    rows = {
+        "headroom": np.full(n_fams, 2.0),
+        "breaks": np.zeros(n_fams, dtype=bool),
+        "cost": np.zeros(n_fams),
+        "event_ids": np.arange(n_fams),
+        "family_ids": np.arange(n_fams),
+    }
+    fst = risk_control.select_selective_margin(
+        **rows,
+        margins=np.array([0.0, 0.5, 1.0]),
+        alpha=0.1,
+        delta=0.05,
+        min_executed_families=30,
+        multiple_testing="fixed_sequence",
+    )
+    assert fst.value == 0.0
+    assert fst.multiple_testing == "fixed_sequence"
+
+    # Event spanning two families must be refused.
+    with pytest.raises(ValueError, match="two families"):
+        risk_control.select_selective_margin(
+            headroom=np.array([1.0, 2.0]),
+            breaks=np.array([False, False]),
+            cost=np.array([0.0, 1.0]),
+            event_ids=np.array(["e1", "e1"]),
+            family_ids=np.array(["f1", "f2"]),
+            margins=np.array([0.0]),
+            alpha=0.1,
+            delta=0.05,
+        )
+
+    # Audit at +inf executes nothing cleanly.
+    inf_audit = risk_control.audit_selective_risk(
+        **rows, margin=math.inf, delta=0.05, n_resamples=100, bootstrap_seed=0
+    )
+    assert inf_audit.executed_events == 0
+    assert math.isnan(inf_audit.selective_risk)
+    assert inf_audit.clopper_pearson_upper == 1.0
