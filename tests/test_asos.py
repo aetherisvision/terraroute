@@ -289,3 +289,17 @@ def test_stdlib_open_gives_up_after_the_last_wait(monkeypatch):
         asos._stdlib_open(url)
     assert len(calls) == len(asos.RETRY_WAITS_S) + 1
     assert naps == list(asos.RETRY_WAITS_S)
+
+
+def test_asos_declares_public_domain_federal_provenance():
+    from terraroute.data.products.insitu_federal import (
+        LICENSE_CLASS_PUBLIC_DOMAIN,
+        require_public_domain_network,
+    )
+
+    assert asos.NETWORK_ID == "noaa_iem_asos"
+    assert asos.LICENSE_CLASS == LICENSE_CLASS_PUBLIC_DOMAIN
+    assert asos.ZENODO_REDISTRIBUTABLE is True
+    record = require_public_domain_network(asos.NETWORK_ID)
+    assert record.license_class == asos.LICENSE_CLASS
+    assert record.zenodo_redistributable is True
