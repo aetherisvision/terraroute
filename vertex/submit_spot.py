@@ -15,15 +15,15 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-DEFAULT_PROJECT = "av-terraroute-capstone"
+DEFAULT_PROJECT = "aetherisvision-terraroute"
 DEFAULT_REGION = "us-central1"
 DEFAULT_IMAGE_CPU = (
-    "us-central1-docker.pkg.dev/av-terraroute-capstone/terraroute-wave1/runner:cpu"
+    "us-central1-docker.pkg.dev/aetherisvision-terraroute/terraroute-wave1/runner:cpu"
 )
 DEFAULT_IMAGE_GPU = (
-    "us-central1-docker.pkg.dev/av-terraroute-capstone/terraroute-wave1/runner:gpu"
+    "us-central1-docker.pkg.dev/aetherisvision-terraroute/terraroute-wave1/runner:gpu"
 )
-DEFAULT_SA = "terraroute-ingest@av-terraroute-capstone.iam.gserviceaccount.com"
+DEFAULT_SA = "terraroute-ingest@aetherisvision-terraroute.iam.gserviceaccount.com"
 DEFAULT_BUCKET = "gs://av-terraroute-wave1-data"
 
 
