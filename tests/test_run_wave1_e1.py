@@ -6,6 +6,7 @@ import base64
 import importlib.util
 import io
 import json
+import tarfile
 from pathlib import Path
 
 import pytest
@@ -113,3 +114,32 @@ def test_tier_a_v2_cli_smoke_skip_upload(tmp_path: Path) -> None:
     assert summary["cases_written"] == 4
     assert len(summary["holdout_wave1_sha256"]) == 64
     assert (out_dir / "manifest.json").is_file()
+
+
+def test_stage4_tar_opener_extracts_conus_grib2(tmp_path: Path) -> None:
+    tar_buf = io.BytesIO()
+    payload = b"GRIB-FAKE-CONUS-PAYLOAD"
+    with tarfile.open(fileobj=tar_buf, mode="w") as tf:
+        info = tarfile.TarInfo(name="ncep_stage_iv_source_files_20240615/conus_20240615_24h.grb2")
+        info.size = len(payload)
+        tf.addfile(info, io.BytesIO(payload))
+    tar_bytes = tar_buf.getvalue()
+    seen_urls: list[str] = []
+
+    def fake_opener(url: str, timeout: float = 120.0) -> _FakeResponse:
+        seen_urls.append(url)
+        return _FakeResponse(tar_bytes)
+
+    opener = run_wave1_e1.make_stage4_tar_opener(tmp_path, opener=fake_opener)
+    stream1 = opener(
+        "https://water.noaa.gov/resources/downloads/precip/stageIV/2024/06/15/st4_conus.2024061512.01h.grb2"
+    )
+    assert stream1.read() == payload
+    # Second call for same day hits local SSD cache (zero extra HTTP download)
+    stream2 = opener(
+        "https://water.noaa.gov/resources/downloads/precip/stageIV/2024/06/15/st4_conus.2024061518.01h.grb2"
+    )
+    assert stream2.read() == payload
+    assert seen_urls == [
+        "https://water.noaa.gov/resources/downloads/precip/stageIV/2024/06/15/ncep_stage_iv_source_files_20240615.tar"
+    ]
