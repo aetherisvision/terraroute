@@ -17,12 +17,20 @@ from terraroute.data.contract import (
     BLOCK_DEFECT_PREFIX,
     BLOCK_VALID_AREA_PREFIX,
     LABEL_COLUMNS,
+    LABEL_COLUMNS_08,
+    MAX_ESTATE_OBJECTS,
     ContractError,
     SweepExportReader,
     SweepManifest,
 )
 from terraroute.study.estates import writer as estate_writer
-from terraroute.study.estates.cases import EstateCase, Geometry, product_cases
+from terraroute.study.estates.cases import (
+    WAVE1_GEOMETRIES,
+    EstateCase,
+    Geometry,
+    product_cases,
+    spherical_overlap_average,
+)
 from terraroute.study.estates.writer import EstateWriter
 from terraroute.study.operators.geographic import EngineUnavailable, GeoGrid
 
@@ -255,3 +263,168 @@ def test_writer_records_the_held_out_tier_a_parameters_in_the_stamp(tmp_path):
 def test_writer_refuses_held_out_tier_a_parameters_without_a_preregistration_hash(tmp_path):
     with pytest.raises(ValueError, match="tier_a_held_out_parameters"):
         _writer(tmp_path / "export", tier_a_held_out_parameters=["anisotropy"])
+
+
+def test_writer_writes_sharded_schema_08_export_with_coarsening_and_telemetry(tmp_path):
+    cases = product_cases(
+        estate="mrms",
+        product="mrms",
+        region="kansas",
+        timestamp=datetime(2025, 5, 6, 16, tzinfo=UTC),
+        field=_smooth_field(ny=24, nx=24),
+        units="mm",
+        variable="precipitation",
+        identity="https://example.invalid/mrms/2025050616",
+        geometries=WAVE1_GEOMETRIES,
+        family="mrms-kansas-MAM-2025",
+        semantics="flux_extensive",
+    )
+    export = EstateWriter(
+        tmp_path / "export-08",
+        sweep_id="wave1-sharded-test",
+        generator="test",
+        seed=0,
+        timing_repeats=1,
+        schema_version="0.8",
+        cases_per_shard=2,
+        rows_per_label_shard=6,
+    ).write(cases)
+
+    # Sharded layout keeps objects strictly bounded (< MAX_ESTATE_OBJECTS = 500).
+    all_files = [p for p in export.rglob("*") if p.is_file()]
+    assert len(all_files) < MAX_ESTATE_OBJECTS
+    assert not (export / "labels.arrow").exists()
+    assert len(list((export / "labels").glob("part-*.parquet"))) == 3
+    assert len(list((export / "pairs").glob("shard-*.nc"))) == 3
+    assert (export / "pairs" / "index.json").is_file()
+
+    reader = SweepExportReader(export)
+    assert reader.manifest.schema_version == "0.8"
+    assert reader.manifest.storage_format == "sharded-parquet-nc"
+    assert reader.manifest.n_label_shards == 3
+    assert reader.manifest.n_pair_shards == 3
+    assert reader.manifest.n_configs == 6 and reader.manifest.n_label_rows == 18
+
+    labels = reader.labels
+    assert list(labels.columns) == list(LABEL_COLUMNS_08)
+    assert set(labels["semantics"]) == {"flux_extensive"}
+    assert (labels["scale_src"] > 0.0).all()
+    telemetry = labels[["scale_src", "nrmse", "wall_time_ms", "peak_rss_mb"]].to_numpy()
+    assert np.isfinite(telemetry).all()
+    assert (labels["peak_rss_mb"] > 0.0).all()
+    np.testing.assert_allclose(labels["nrmse"], labels["rmse"] / labels["scale_src"], rtol=1e-12)
+
+    # Shifted 1st-order conservative self-reference is marked non-scorable.
+    shifted = labels[labels["config_id"].str.endswith("shifted")]
+    shifted_flags = dict(zip(shifted["method"], shifted["accuracy_discrimination"], strict=True))
+    assert shifted_flags == {
+        "nearest": "discriminating",
+        "bilinear": "discriminating",
+        "conservative": "vacuous-exact-agreement",
+    }
+
+    # Coarsening 2x, 4x, 8x rows carry resolution_ratio < 1 and operation_direction == coarsening.
+    for factor in (2, 4, 8):
+        sub = labels[labels["config_id"].str.endswith(f"coarsening-f{factor}")]
+        assert set(sub["operation_direction"]) == {"coarsening"}
+        assert set(sub["accuracy_discrimination"]) == {"discriminating"}
+        np.testing.assert_allclose(sub["resolution_ratio"], 1.0 / factor, rtol=1e-9)
+        cons = sub[sub["method"] == "conservative"].iloc[0]
+        assert cons["conservation_defect_rel"] < 1e-3
+
+    # Every pair round-trips through the sharded reader.
+    loaded_pairs = dict(reader.iter_pairs())
+    assert set(loaded_pairs) == {c.config_id for c in cases}
+    assert loaded_pairs["mrms-kansas-20250506T16-coarsening-f4"]["coarse"].shape == (24, 24)
+    assert loaded_pairs["mrms-kansas-20250506T16-coarsening-f4"]["fine_truth"].shape == (6, 6)
+
+
+def test_writer_schema_08_scores_vector_case_with_curl_divergence_and_projected_crs(tmp_path):
+    hrrr_lcc = (
+        "+proj=lcc +lat_1=38.5 +lat_2=38.5 +lat_0=38.5 +lon_0=-97.5 "
+        "+x_0=0 +y_0=0 +R=6371229 +units=m +no_defs +nadgrids=@null"
+    )
+    src = GeoGrid(np.linspace(-100.0, -96.0, 17), np.linspace(35.0, 39.0, 17))
+    dst = GeoGrid(np.linspace(-100.0, -96.0, 9), np.linspace(35.0, 39.0, 9))
+    lat_rad = np.deg2rad(src.lat_centers)[:, None]
+    lon_rad = np.deg2rad(src.lon_centers)[None, :]
+    u_src = 5.0 + 3.0 * np.sin(lat_rad * 4.0) + np.cos(lon_rad * 3.0)
+    v_src = -2.0 + 2.0 * np.cos(lat_rad * 3.0) - np.sin(lon_rad * 4.0)
+    u_ref = spherical_overlap_average(u_src, src, dst)
+    v_ref = spherical_overlap_average(v_src, src, dst)
+
+    vec_case = EstateCase(
+        estate="hrrr",
+        config_id="hrrr-conus-20250506T16-coarsening-f2",
+        family="hrrr-conus-MAM-2025",
+        variable="wind_10m",
+        units="m/s",
+        semantics="vector",
+        source=src,
+        target=dst,
+        coarse=np.hypot(u_src, v_src),
+        reference=np.hypot(u_ref, v_ref),
+        geometry="coarsening-f2",
+        src_grid_kind="rectilinear-product-native",
+        dst_grid_kind="rectilinear-coarsened",
+        reference_provenance="product-self-reference",
+        identity="https://example.invalid/hrrr/2025050616",
+        src_crs=hrrr_lcc,
+        dst_crs=hrrr_lcc,
+        src_datum="NCEP_sphere_6371229",
+        dst_datum="NCEP_sphere_6371229",
+        u_coarse=u_src,
+        v_coarse=v_src,
+        u_reference=u_ref,
+        v_reference=v_ref,
+    )
+    export = EstateWriter(
+        tmp_path / "vector-export",
+        sweep_id="wave1-vector-test",
+        generator="test",
+        seed=0,
+        timing_repeats=1,
+        schema_version="0.8",
+    ).write([vec_case])
+
+    reader = SweepExportReader(export)
+    labels = reader.labels
+    assert set(labels["semantics"]) == {"vector"}
+    assert set(labels["src_crs"]) == {hrrr_lcc}
+    assert set(labels["src_datum"]) == {"NCEP_sphere_6371229"}
+    assert np.isfinite(
+        labels[["vector_rmse", "vector_curl_rmse", "vector_divergence_rmse", "nrmse"]].to_numpy()
+    ).all()
+    assert (labels["vector_rmse"] >= 0.0).all()
+    pair = reader.load_pair(vec_case.config_id)
+    expected_vec_vars = {
+        "u_coarse",
+        "v_coarse",
+        "u_baseline",
+        "v_baseline",
+        "u_fine_truth",
+        "v_fine_truth",
+    }
+    assert expected_vec_vars <= set(pair.data_vars)
+    assert pair.attrs["crs"] == hrrr_lcc
+
+
+def test_writer_refuses_sharded_schema_07_and_missing_zarr(tmp_path):
+    with pytest.raises(ValueError, match="schema_version='0.8'"):
+        EstateWriter(
+            tmp_path / "bad",
+            sweep_id="s",
+            generator="g",
+            seed=0,
+            schema_version="0.7",
+            sharded=True,
+        )
+    with pytest.raises(ImportError, match="zarr"):
+        EstateWriter(
+            tmp_path / "bad-zarr",
+            sweep_id="s",
+            generator="g",
+            seed=0,
+            schema_version="0.8",
+            pair_format="zarr",
+        )

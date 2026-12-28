@@ -1,18 +1,22 @@
 """The estates' shared case shape, geometries and exact spherical overlap average.
 
 Every builder of this package (the spectral generator, the MRMS scale-up,
-IMERG through Harmony) produces :class:`EstateCase` instances, and
-:mod:`terraroute.study.estates.writer` turns them into one schema 0.7
-export. The shape is the September writer's ``_PreparedEvent`` made public
-and put on :class:`~terraroute.study.operators.geographic.GeoGrid`, so
-the library operators regrid it directly (``notes/estates-spec-2026-11-08.md``,
-Sections 3 and 5.1).
+IMERG through Harmony, and Wave-1 multi-regime estates) produces
+:class:`EstateCase` instances, and :mod:`terraroute.study.estates.writer`
+turns them into either a Study 1 schema 0.7 export or a Wave-1 schema 0.8
+sharded export. The shape is the September writer's ``_PreparedEvent`` made
+public and put on :class:`~terraroute.study.operators.geographic.GeoGrid`,
+so the library operators regrid it directly
+(``notes/estates-spec-2026-11-08.md``, Sections 3 and 5.1).
 
 :func:`spherical_overlap_average` is the exact area-weighted mean of
 longitude-latitude boxes on the sphere, the coarsening operator for the
-reconstruction and unnested geometries and the reference for the shifted
-one. Every Tier B reference is therefore an exact statement independent of
-the engine whose candidates it scores.
+reconstruction/refinement, coarsening, and unnested geometries and the
+reference for the shifted and coarsening ones. Every Tier B reference is
+therefore an exact statement independent of the engine whose candidates it
+scores. Shifted self-reference cases explicitly mark ``"conservative"`` in
+``vacuous_methods`` so the writer stamps ``vacuous-exact-agreement`` rather
+than scoring an exact-agreement artifact.
 """
 
 from __future__ import annotations
@@ -27,29 +31,38 @@ from typing import Literal
 import numpy as np
 import xarray as xr
 
+from terraroute.data.contract import QUANTITY_CLASSES, SEMANTICS_VALUES, OperationDirection
 from terraroute.data.products.common import cell_edges, shifted_edges
 from terraroute.study.operators.geographic import GeoGrid
 
-Estate = Literal["tier-a", "mrms", "imerg"]
-GeometryKind = Literal["shifted", "reconstruction", "unnested"]
+Estate = Literal["tier-a", "mrms", "imerg", "stage4", "hrrr", "mur-sst"]
+GeometryKind = Literal["shifted", "reconstruction", "refinement", "unnested", "coarsening"]
+COARSENING_FACTORS: tuple[int, ...] = (2, 4, 8)
+
+_VALID_SEMANTICS = frozenset((*SEMANTICS_VALUES, *QUANTITY_CLASSES))
 
 _GRID_KINDS: dict[str, tuple[str, str]] = {
     "shifted": ("rectilinear-product-native", "rectilinear-shifted"),
     "reconstruction": ("rectilinear-block-average", "rectilinear-product-native"),
+    "refinement": ("rectilinear-block-average", "rectilinear-product-native"),
     "unnested": ("rectilinear-overlap-average", "rectilinear-product-native"),
+    "coarsening": ("rectilinear-product-native", "rectilinear-coarsened"),
 }
 _SAFE_ID = re.compile(r"[^a-z0-9-]+")
 
 
 @dataclass(frozen=True)
 class Geometry:
-    """How one product field becomes a source and a target, with the 0.6 validity rules.
+    """How one product field becomes a source and a target.
 
     ``shifted`` keeps the native grid as the source and moves the target's
-    interior edges by half a cell. ``reconstruction`` coarsens ``factor``
-    native cells into one source cell, on which nearest and first-order
-    conservative are one operator. ``unnested`` lays ``coarse_cells`` source
-    cells over every ``factor`` native cells, so the two operators differ.
+    interior edges by half a cell (1st-order conservative self-reference is
+    marked vacuous). ``reconstruction`` / ``refinement`` coarsens ``factor``
+    native cells into one source cell and targets the native grid.
+    ``coarsening`` keeps the native grid as the fine source and targets a
+    ``factor``-times coarser grid (e.g. 2x, 4x, 8x in Schema 0.8).
+    ``unnested`` lays ``coarse_cells`` source cells over every ``factor``
+    native cells, so nearest and first-order conservative differ.
     """
 
     kind: GeometryKind
@@ -62,11 +75,16 @@ class Geometry:
                 raise ValueError(
                     "shifted geometry keeps the native grid: factor and coarse_cells are 1"
                 )
-        elif self.kind == "reconstruction":
+        elif self.kind in ("reconstruction", "refinement"):
             if self.factor < 2:
-                raise ValueError("reconstruction geometry needs factor >= 2")
+                raise ValueError(f"{self.kind} geometry needs factor >= 2")
             if self.coarse_cells != 1:
-                raise ValueError("reconstruction geometry has coarse_cells 1")
+                raise ValueError(f"{self.kind} geometry has coarse_cells 1")
+        elif self.kind == "coarsening":
+            if self.factor < 2:
+                raise ValueError("coarsening geometry needs factor >= 2")
+            if self.coarse_cells != 1:
+                raise ValueError("coarsening geometry has coarse_cells 1")
         elif self.kind == "unnested":
             if self.coarse_cells < 2 or self.coarse_cells % 2 == 0:
                 raise ValueError(
@@ -92,12 +110,33 @@ class Geometry:
             return "shifted"
         if self.kind == "reconstruction":
             return f"reconstruction-f{self.factor}"
+        if self.kind == "refinement":
+            return f"refinement-f{self.factor}"
+        if self.kind == "coarsening":
+            return f"coarsening-f{self.factor}"
         return f"unnested-{self.factor}to{self.coarse_cells}"
 
     @property
     def grid_kinds(self) -> tuple[str, str]:
         """``(src_grid_kind, dst_grid_kind)`` as the label columns name them."""
         return _GRID_KINDS[self.kind]
+
+
+def coarsening_geometries(
+    factors: Sequence[int] = COARSENING_FACTORS,
+) -> tuple[Geometry, ...]:
+    """Build standard coarsening geometries (default 2x, 4x, 8x)."""
+    return tuple(Geometry("coarsening", factor=int(f)) for f in factors)
+
+
+WAVE1_GEOMETRIES: tuple[Geometry, ...] = (
+    Geometry("shifted"),
+    Geometry("coarsening", factor=2),
+    Geometry("coarsening", factor=4),
+    Geometry("coarsening", factor=8),
+    Geometry("refinement", factor=2),
+    Geometry("unnested", factor=4, coarse_cells=3),
+)
 
 
 @dataclass(frozen=True)
@@ -110,6 +149,9 @@ class EstateCase:
     ``vacuous_methods`` names methods whose prediction is the reference by
     construction; the writer flags their rows rather than dropping them.
     ``attributes`` are written to the pair and to the sidecar as they are.
+    Optional Schema 0.8 CRS/datum fields and vector component arrays
+    (``u_coarse``, ``v_coarse``, ``u_reference``, ``v_reference``) default
+    to Study 1 geographic scalar values.
     """
 
     estate: Estate
@@ -117,7 +159,7 @@ class EstateCase:
     family: str
     variable: str
     units: str
-    semantics: Literal["intensive", "extensive"]
+    semantics: str
     source: GeoGrid
     target: GeoGrid
     coarse: np.ndarray
@@ -129,8 +171,20 @@ class EstateCase:
     identity: str
     vacuous_methods: tuple[str, ...] = ()
     attributes: Mapping[str, str | int | float] = field(default_factory=dict)
+    src_crs: str = "EPSG:4326"
+    dst_crs: str = "EPSG:4326"
+    src_datum: str = "WGS84"
+    dst_datum: str = "WGS84"
+    u_coarse: np.ndarray | None = None
+    v_coarse: np.ndarray | None = None
+    u_reference: np.ndarray | None = None
+    v_reference: np.ndarray | None = None
 
     def __post_init__(self) -> None:
+        if self.semantics not in _VALID_SEMANTICS:
+            raise ValueError(
+                f"invalid semantics {self.semantics!r}; allowed: {sorted(_VALID_SEMANTICS)}"
+            )
         coarse = np.ascontiguousarray(self.coarse, dtype=np.float64)
         reference = np.ascontiguousarray(self.reference, dtype=np.float64)
         if coarse.shape != self.source.shape:
@@ -146,6 +200,49 @@ class EstateCase:
         object.__setattr__(self, "coarse", coarse)
         object.__setattr__(self, "reference", reference)
         object.__setattr__(self, "attributes", dict(self.attributes))
+
+        vec_fields = (self.u_coarse, self.v_coarse, self.u_reference, self.v_reference)
+        present = [arr is not None for arr in vec_fields]
+        if any(present):
+            if not all(present):
+                raise ValueError(
+                    "vector cases must supply all four of u_coarse, v_coarse, "
+                    "u_reference, v_reference"
+                )
+            u_c = np.ascontiguousarray(self.u_coarse, dtype=np.float64)
+            v_c = np.ascontiguousarray(self.v_coarse, dtype=np.float64)
+            u_r = np.ascontiguousarray(self.u_reference, dtype=np.float64)
+            v_r = np.ascontiguousarray(self.v_reference, dtype=np.float64)
+            if u_c.shape != self.source.shape or v_c.shape != self.source.shape:
+                raise ValueError(
+                    f"u_coarse/v_coarse shapes {u_c.shape}/{v_c.shape} != "
+                    f"source shape {self.source.shape}"
+                )
+            if u_r.shape != self.target.shape or v_r.shape != self.target.shape:
+                raise ValueError(
+                    f"u_reference/v_reference shapes {u_r.shape}/{v_r.shape} != "
+                    f"target shape {self.target.shape}"
+                )
+            object.__setattr__(self, "u_coarse", u_c)
+            object.__setattr__(self, "v_coarse", v_c)
+            object.__setattr__(self, "u_reference", u_r)
+            object.__setattr__(self, "v_reference", v_r)
+
+    @property
+    def is_vector(self) -> bool:
+        return self.u_coarse is not None and self.v_coarse is not None
+
+    @property
+    def operation_direction(self) -> OperationDirection:
+        nys, nxs = self.source.shape
+        ny, nx = self.target.shape
+        if (nys, nxs) == (ny, nx):
+            return "same_scale_shift"
+        if nys < ny and nxs < nx:
+            return "refinement"
+        if nys > ny and nxs > nx:
+            return "coarsening"
+        return "mixed"
 
     @property
     def mask(self) -> np.ndarray:
@@ -241,6 +338,11 @@ def product_cases(
     identity: str,
     geometries: Sequence[Geometry],
     family: str,
+    semantics: str = "extensive",
+    src_crs: str = "EPSG:4326",
+    dst_crs: str = "EPSG:4326",
+    src_datum: str = "WGS84",
+    dst_datum: str = "WGS84",
 ) -> list[EstateCase]:
     """The cases one cropped product field yields, one per geometry.
 
@@ -281,11 +383,17 @@ def product_cases(
             coarse = native
             reference = spherical_overlap_average(native, source, target)
             vacuous: tuple[str, ...] = ("conservative",)
-        elif geometry.kind == "reconstruction":
+        elif geometry.kind in ("reconstruction", "refinement"):
             source = GeoGrid(lon_edges[:: geometry.factor], lat_edges[:: geometry.factor])
             target = native_grid
             coarse = spherical_overlap_average(native, native_grid, source)
             reference = native
+            vacuous = ()
+        elif geometry.kind == "coarsening":
+            source = native_grid
+            target = GeoGrid(lon_edges[:: geometry.factor], lat_edges[:: geometry.factor])
+            coarse = native
+            reference = spherical_overlap_average(native, native_grid, target)
             vacuous = ()
         else:
             source = GeoGrid(
@@ -307,7 +415,7 @@ def product_cases(
                 family=family,
                 variable=variable,
                 units=units,
-                semantics="extensive",
+                semantics=semantics,
                 source=source,
                 target=target,
                 coarse=coarse,
@@ -319,6 +427,10 @@ def product_cases(
                 identity=identity,
                 vacuous_methods=vacuous,
                 attributes=attributes,
+                src_crs=src_crs,
+                dst_crs=dst_crs,
+                src_datum=src_datum,
+                dst_datum=dst_datum,
             )
         )
     return cases

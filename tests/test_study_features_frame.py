@@ -24,9 +24,13 @@ from terraroute.study.features.frame import (
     LADDER_CATEGORICAL_INPUTS,
     LADDER_NUMERIC_INPUTS,
     LADDER_OUTCOMES,
+    SCHEMA_08_CATEGORICAL_INPUTS,
+    SCHEMA_08_NUMERIC_INPUTS,
+    SCHEMA_08_OUTCOMES,
     SPLIT_FRACTIONS,
     assign_split,
     load_ladder_frame,
+    normalize_frame_semantics,
 )
 from terraroute.study.holdout import HeldOutDataError
 
@@ -323,3 +327,72 @@ def test_a_split_file_does_not_override_the_confirmatory_stamp(tmp_path, two_eve
     keys = load_ladder_frame(export, splits=("test",)).keys
     assert set(keys["split"]) == {"test"} and set(keys["family"]) == {"one-family"}
     assert keys["config_id"].nunique() == 4
+
+
+def test_schema_08_frame_loads_sharded_export_without_leaking_reference_or_temporal_markers(
+    tmp_path, two_event_cases
+):
+    from terraroute.study.estates.writer import EstateWriter
+
+    export = EstateWriter(
+        tmp_path / "export-08",
+        sweep_id="ladder-08-test",
+        generator="test",
+        seed=0,
+        timing_repeats=1,
+        schema_version="0.8",
+    ).write(two_event_cases)
+
+    frame = load_ladder_frame(export)
+    assert list(frame.inputs.columns) == [*SCHEMA_08_NUMERIC_INPUTS, *SCHEMA_08_CATEGORICAL_INPUTS]
+    assert list(frame.outcomes.columns) == list(SCHEMA_08_OUTCOMES)
+    assert len(frame.keys) == 10, "vacuous shifted conservative rows are still dropped in 0.8"
+    assert set(frame.inputs["semantics"]) == {"flux_extensive"}
+    assert (frame.inputs["scale_src"] > 0.0).all()
+
+    forbidden = NEVER_INPUTS | set(SCHEMA_08_OUTCOMES) | {"timestamp", "year", "month", "season"}
+    assert not set(frame.inputs.columns) & forbidden
+
+    # Mutating only the reference must leave every Schema 0.8 input (including scale_src) identical.
+    free = [dataclasses.replace(case, vacuous_methods=()) for case in two_event_cases]
+    rng = np.random.default_rng(7)
+    moved = [
+        dataclasses.replace(
+            case, reference=case.reference * 3.0 + rng.normal(size=case.reference.shape)
+        )
+        for case in free
+    ]
+    orig_08 = load_ladder_frame(
+        EstateWriter(
+            tmp_path / "orig-08",
+            sweep_id="ladder-08-leak",
+            generator="test",
+            seed=0,
+            timing_repeats=1,
+            schema_version="0.8",
+        ).write(free)
+    )
+    moved_08 = load_ladder_frame(
+        EstateWriter(
+            tmp_path / "moved-08",
+            sweep_id="ladder-08-leak",
+            generator="test",
+            seed=0,
+            timing_repeats=1,
+            schema_version="0.8",
+        ).write(moved)
+    )
+    pd.testing.assert_frame_equal(orig_08.inputs, moved_08.inputs)
+    assert not np.allclose(orig_08.outcomes["nrmse"], moved_08.outcomes["nrmse"])
+
+    # Opt-in projection back to Study 1 columns works cleanly.
+    projected = load_ladder_frame(export, include_schema_08_columns=False)
+    assert list(projected.inputs.columns) == [*LADDER_NUMERIC_INPUTS, *LADDER_CATEGORICAL_INPUTS]
+    assert list(projected.outcomes.columns) == list(LADDER_OUTCOMES)
+
+
+def test_normalize_frame_semantics_maps_study1_semantics_to_quantity_classes():
+    frame = load_ladder_frame(COURSE_SAMPLE / "mrms", require_pairs=False)
+    assert set(frame.inputs["semantics"]) == {"extensive"}
+    normalized = normalize_frame_semantics(frame)
+    assert set(normalized.inputs["semantics"]) == {"flux_extensive"}

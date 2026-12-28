@@ -16,8 +16,11 @@ import xarray as xr
 
 from terraroute.data.products.common import _unnested_edges
 from terraroute.study.estates.cases import (
+    COARSENING_FACTORS,
+    WAVE1_GEOMETRIES,
     EstateCase,
     Geometry,
+    coarsening_geometries,
     product_cases,
     spherical_overlap_average,
     unnested_edges,
@@ -167,4 +170,114 @@ def test_product_cases_refuse_a_field_too_small_for_the_factors():
             identity="https://example.invalid/imerg",
             geometries=(Geometry("reconstruction", factor=4),),
             family="imerg-kansas-MAM-2025",
+        )
+
+
+def test_wave1_coarsening_refinement_unnested_and_shifted_product_cases():
+    assert COARSENING_FACTORS == (2, 4, 8)
+    assert [g.label for g in coarsening_geometries()] == [
+        "coarsening-f2",
+        "coarsening-f4",
+        "coarsening-f8",
+    ]
+    assert {g.kind for g in WAVE1_GEOMETRIES} == {
+        "shifted",
+        "coarsening",
+        "refinement",
+        "unnested",
+    }
+
+    with pytest.raises(ValueError, match="coarsening"):
+        Geometry("coarsening", factor=1)
+    with pytest.raises(ValueError, match="refinement"):
+        Geometry("refinement", factor=1)
+
+    values = np.arange(24 * 24, dtype=float).reshape(24, 24)
+    cases = product_cases(
+        estate="mrms",
+        product="mrms",
+        region="kansas",
+        timestamp=datetime(2025, 5, 6, 16, tzinfo=UTC),
+        field=_field(values),
+        units="mm",
+        variable="precipitation",
+        identity="https://example.invalid/mrms",
+        geometries=WAVE1_GEOMETRIES,
+        family="mrms-kansas-MAM-2025",
+        semantics="flux_extensive",
+        src_crs="EPSG:4326",
+        dst_crs="EPSG:4326",
+    )
+    by_geom = {c.geometry: c for c in cases}
+    assert by_geom["shifted"].vacuous_methods == ("conservative",)
+    assert by_geom["shifted"].operation_direction == "same_scale_shift"
+
+    for factor in (2, 4, 8):
+        c = by_geom[f"coarsening-f{factor}"]
+        assert c.source.shape == (24, 24)
+        assert c.target.shape == (24 // factor, 24 // factor)
+        assert c.operation_direction == "coarsening"
+        assert c.vacuous_methods == ()
+        assert c.semantics == "flux_extensive"
+        expected = spherical_overlap_average(c.coarse, c.source, c.target)
+        np.testing.assert_allclose(c.reference, expected, rtol=0, atol=1e-12)
+
+    assert by_geom["refinement-f2"].source.shape == (12, 12)
+    assert by_geom["refinement-f2"].target.shape == (24, 24)
+    assert by_geom["refinement-f2"].operation_direction == "refinement"
+    assert by_geom["unnested-4to3"].source.shape == (18, 18)
+    assert by_geom["unnested-4to3"].target.shape == (24, 24)
+    assert by_geom["unnested-4to3"].operation_direction == "refinement"
+
+
+def test_vector_estate_case_validates_component_arrays():
+    src = _grid(np.linspace(-2.0, 2.0, 9), np.linspace(35.0, 39.0, 9))
+    dst = _grid(np.linspace(-2.0, 2.0, 5), np.linspace(35.0, 39.0, 5))
+    u_src = np.ones(src.shape) * 3.0
+    v_src = np.ones(src.shape) * 4.0
+    u_ref = np.ones(dst.shape) * 3.0
+    v_ref = np.ones(dst.shape) * 4.0
+
+    vec = EstateCase(
+        estate="hrrr",
+        config_id="hrrr-wind-coarsen-f2",
+        family="hrrr-conus-2025",
+        variable="wind_10m",
+        units="m/s",
+        semantics="vector",
+        source=src,
+        target=dst,
+        coarse=np.hypot(u_src, v_src),
+        reference=np.hypot(u_ref, v_ref),
+        geometry="coarsening-f2",
+        src_grid_kind="rectilinear-product-native",
+        dst_grid_kind="rectilinear-coarsened",
+        reference_provenance="product-self-reference",
+        identity="https://example.invalid/hrrr",
+        u_coarse=u_src,
+        v_coarse=v_src,
+        u_reference=u_ref,
+        v_reference=v_ref,
+    )
+    assert vec.is_vector
+    assert vec.operation_direction == "coarsening"
+
+    with pytest.raises(ValueError, match="u_coarse, v_coarse"):
+        EstateCase(
+            estate="hrrr",
+            config_id="hrrr-bad",
+            family="hrrr-conus-2025",
+            variable="wind_10m",
+            units="m/s",
+            semantics="vector",
+            source=src,
+            target=dst,
+            coarse=np.hypot(u_src, v_src),
+            reference=np.hypot(u_ref, v_ref),
+            geometry="coarsening-f2",
+            src_grid_kind="rectilinear-product-native",
+            dst_grid_kind="rectilinear-coarsened",
+            reference_provenance="product-self-reference",
+            identity="https://example.invalid/hrrr",
+            u_coarse=u_src,
         )
