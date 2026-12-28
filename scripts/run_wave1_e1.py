@@ -12,8 +12,8 @@ from __future__ import annotations
 
 import argparse
 import base64
+import gzip
 import hashlib
-import io
 import json
 import logging
 import os
@@ -363,17 +363,17 @@ def make_stage4_tar_opener(
     cache_dir: Path,
     *,
     opener: Callable[..., Any] | None = None,
-) -> Callable[[str], io.BytesIO]:
-    """Fetch NCEP Stage IV daily ``.tar`` bundles from water.noaa.gov and extract CONUS GRIB2."""
+) -> Callable[[str], bytes]:
+    """Fetch NCEP Stage IV daily ``.tar`` bundles from water.noaa.gov as CONUS GRIB bytes."""
     open_fn = opener or urllib.request.urlopen
     tar_cache = cache_dir / "stage4_tars"
     tar_cache.mkdir(parents=True, exist_ok=True)
 
-    def _open(url: str) -> io.BytesIO:
+    def _open(url: str) -> bytes:
         match = _STAGE4_DATE_RE.search(url)
         if not match:
             with open_fn(url, timeout=60.0) as resp:
-                return io.BytesIO(resp.read())
+                return bytes(resp.read())
         ymd = match.group(1)
         yyyy, mm, dd = ymd[:4], ymd[4:6], ymd[6:8]
         tar_path = tar_cache / f"ncep_stage_iv_source_files_{ymd}.tar"
@@ -388,14 +388,19 @@ def make_stage4_tar_opener(
             conus_members = [
                 m
                 for m in tf.getmembers()
-                if m.isfile() and "conus" in Path(m.name).name.lower() and m.name.endswith(".grb2")
+                if m.isfile()
+                and "conus" in Path(m.name).name.lower()
+                and m.name.endswith((".grb2", ".grb", ".grb.gz", ".grb2.gz"))
             ]
             if not conus_members:
-                raise RuntimeError(f"No CONUS .grb2 member found in {tar_path.name}")
+                raise RuntimeError(f"No CONUS GRIB member found in {tar_path.name}")
             extracted = tf.extractfile(conus_members[0])
             if extracted is None:
                 raise RuntimeError(f"Failed to extract {conus_members[0].name}")
-            return io.BytesIO(extracted.read())
+            raw = extracted.read()
+            if conus_members[0].name.endswith(".gz"):
+                return gzip.decompress(raw)
+            return raw
 
     return _open
 
@@ -474,6 +479,32 @@ def _stratified_mur_days(start_year: int = 2020, end_year: int = 2025) -> list[d
     return days
 
 
+def make_mur_cmr_opener(
+    day: date,
+    *,
+    opener: Callable[..., Any] | None = None,
+) -> Callable[[str], bytes]:
+    """Filter CMR daily MUR-JPL-L4-GLOB-v4.1 query to the single granule matching ``day``."""
+    open_fn = opener or urllib.request.urlopen
+    day_prefix = day.strftime("%Y%m%d")
+
+    def _open(url: str) -> bytes:
+        with open_fn(url, timeout=60.0) as resp:
+            raw = resp.read()
+        payload = json.loads(raw.decode("utf-8"))
+        entries = payload.get("feed", {}).get("entry", [])
+        if isinstance(entries, list) and len(entries) > 1:
+            matched = [
+                e for e in entries if str(e.get("title", "")).startswith(day_prefix)
+            ]
+            if len(matched) == 1:
+                payload["feed"]["entry"] = matched
+                return json.dumps(payload).encode("utf-8")
+        return bytes(raw)
+
+    return _open
+
+
 def run_mur_sst(
     guard: Wave1HoldoutGuard,
     out_dir: Path,
@@ -492,7 +523,13 @@ def run_mur_sst(
     for window in windows.values():
         for day in days:
             try:
-                cases = mur_sst_cases_for_day(guard, window, day, cache_dir)
+                cases = mur_sst_cases_for_day(
+                    guard,
+                    window,
+                    day,
+                    cache_dir,
+                    cmr_opener=make_mur_cmr_opener(day),
+                )
                 all_cases.extend(cases)
                 succeeded += 1
             except Exception as exc:
