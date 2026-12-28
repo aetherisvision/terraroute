@@ -507,3 +507,109 @@ def test_entry_point_scores_both_splits_and_states_the_gate_on_the_course_sample
     verdict = "yes" if model_regret < baseline_regret else "no"
     assert lines[-1].startswith("rung 3 clears the gate")
     assert lines[-1].endswith(f": {verdict}")
+
+
+def test_enforce_monotonic_quantiles_eliminates_crossings_and_clips_negative():
+    raw = np.array([[2.0, 1.0, 1.5], [-0.4, 0.2, 0.1]])
+
+    fixed = gradient_boosting.enforce_monotonic_quantiles(raw, non_negative=True)
+
+    np.testing.assert_allclose(fixed, [[1.0, 1.5, 2.0], [0.0, 0.1, 0.2]])
+
+
+def test_quantile_boosted_model_predicts_monotonic_q10_q50_q90_on_noisy_data():
+    train = _frame(TRAIN_CONFIGS)
+    rng = np.random.default_rng(7)
+    noise = rng.normal(0.0, 0.35 * (0.5 + train.inputs["gradient_p50"].to_numpy()))
+    noisy_train = _with_outcomes(
+        train, rmse=np.clip(train.outcomes["rmse"].to_numpy() + noise, 0.05, None)
+    )
+
+    qmodel = gradient_boosting.QuantileBoostedModel.fit(noisy_train, max_iter=40)
+    unseen = _frame(UNSEEN, "validation")
+    qpred = qmodel.predict_quantiles(unseen)
+
+    assert list(qpred.columns) == ["q10", "q50", "q90"]
+    assert qpred.index.equals(unseen.inputs.index)
+    assert (qpred["q10"] >= 0.0).all()
+    assert (qpred["q10"] <= qpred["q50"]).all()
+    assert (qpred["q50"] <= qpred["q90"]).all()
+    assert (qpred["q90"] - qpred["q10"] > 0.1).all()
+    pd.testing.assert_series_equal(
+        qmodel.predict(unseen), qpred["q50"].rename("predicted_rmse")
+    )
+
+
+def test_quantile_boosted_model_respects_conservation_and_vector_rotation_priors():
+    # On flux_extensive rows, bilinear has lower raw RMSE (1.0 vs 1.75) on native-low,
+    # but conservation priors restrict routing to conservative.
+    qmodel = gradient_boosting.QuantileBoostedModel.fit(_frame(TRAIN_CONFIGS), max_iter=40)
+    unseen = _frame(UNSEEN, "validation")
+
+    with_priors = qmodel.route(unseen, use_physics_priors=True)
+    without_priors = qmodel.route(unseen, use_physics_priors=False)
+
+    assert set(with_priors) == {"conservative"}
+    assert "bilinear" in set(without_priors)
+
+    # Vector configs with grid_relative winds must select rotated_bilinear over unrotated bilinear.
+    vec_train = _frame(TRAIN_CONFIGS[:64], methods=("bilinear", "conservative"))
+    vec_train = _with_inputs(
+        vec_train,
+        semantics="vector",
+        vector_frame="grid_relative",
+        method=vec_train.inputs["method"].replace({"conservative": "rotated_bilinear"}),
+    )
+    vec_train = _with_outcomes(
+        vec_train,
+        rmse=np.where(vec_train.inputs["method"] == "bilinear", 0.5, 1.25),
+    )
+    vec_val = _frame(UNSEEN[:4], "validation", methods=("bilinear", "conservative"))
+    vec_val = _with_inputs(
+        vec_val,
+        semantics="vector",
+        vector_frame="grid_relative",
+        method=vec_val.inputs["method"].replace({"conservative": "rotated_bilinear"}),
+    )
+    vec_val = _with_outcomes(
+        vec_val,
+        rmse=np.where(vec_val.inputs["method"] == "bilinear", 0.5, 1.25),
+    )
+
+    vec_model = gradient_boosting.QuantileBoostedModel.fit(vec_train, max_iter=30)
+    assert set(vec_model.route(vec_val, use_physics_priors=True)) == {"rotated_bilinear"}
+    assert set(vec_model.route(vec_val, use_physics_priors=False)) == {"bilinear"}
+
+
+def test_quantile_boosted_model_supports_schema_08_inputs_and_constrained_gate():
+    train = _frame(TRAIN_CONFIGS)
+    train_08 = _with_inputs(
+        train,
+        semantics="flux_extensive",
+        scale_src=2.0 + train.inputs["gradient_p50"],
+        operation_direction="coarsening",
+        src_crs="EPSG:4326",
+        dst_crs="EPSG:5070",
+        src_datum="WGS84",
+        dst_datum="WGS84",
+    )
+    val = _frame(MOSTLY_BILINEAR, "validation")
+    val_08 = _with_inputs(
+        val,
+        semantics="flux_extensive",
+        scale_src=2.0 + val.inputs["gradient_p50"],
+        operation_direction="coarsening",
+        src_crs="EPSG:4326",
+        dst_crs="EPSG:5070",
+        src_datum="WGS84",
+        dst_datum="WGS84",
+    )
+
+    qmodel = gradient_boosting.QuantileBoostedModel.fit(train_08, max_iter=30)
+    assert "scale_src" in qmodel.numeric
+    assert "src_crs" in qmodel.categories
+
+    comparison = additive.compare_with_constrained_baseline(qmodel, val_08)
+    assert comparison.baseline == "physics_rule"
+    assert comparison.model_score["infeasible_choice_rate"] == 0.0
+    assert comparison.model_score["mean_regret"] == 0.0

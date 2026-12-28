@@ -249,3 +249,92 @@ def test_the_module_imports_only_three_names_from_the_calibration_run():
     ]
     assert imported == [{"EXPORT_FILES", "RunRefused", "estate_exports"}]
     assert RunRefused  # the refusal main turns into exit 1
+
+
+def _wave1_frame(
+    nrmse_values: list[float],
+    *,
+    semantics: str = "flux_extensive",
+    include_vector: bool = False,
+) -> LadderFrame:
+    rows = []
+    for idx, val in enumerate(nrmse_values):
+        rows.append(
+            (f"fam{idx}/c", f"fam{idx}", "train", "bilinear", semantics, val, 0.002, val * 2)
+        )
+        rows.append(
+            (
+                f"fam{idx}/c",
+                f"fam{idx}",
+                "train",
+                "conservative",
+                semantics,
+                val * 1.1,
+                0.0,
+                val * 2,
+            )
+        )
+    # Validation row with extreme value must never move train-anchored tolerances.
+    rows.append(("val/c", "val", "validation", "bilinear", semantics, 1e6, 0.5, 1e6))
+    if include_vector:
+        for idx, val in enumerate(nrmse_values):
+            rows.append(
+                (f"vfam{idx}/c", f"vfam{idx}", "train", "bilinear", "vector", val, 0.0, val * 1.5)
+            )
+    table = pd.DataFrame(
+        rows,
+        columns=[
+            "config_id",
+            "family",
+            "split",
+            "method",
+            "semantics",
+            "nrmse",
+            "conservation_defect_rel",
+            "vector_rmse",
+        ],
+    )
+    return LadderFrame(
+        keys=table[["config_id", "family", "split"]],
+        inputs=table[["method", "semantics"]],
+        outcomes=table[["nrmse", "conservation_defect_rel", "vector_rmse"]],
+        splits=("train", "validation"),
+    )
+
+
+def test_wave1_nrmse_and_conservation_tolerance_grids():
+    vals = [0.05, 0.12, 0.25, 0.40, 0.85, 1.30]
+    w1 = _wave1_frame(vals, semantics="flux_extensive")
+
+    nrmse_tol, found = tl.wave1_nrmse_tolerance("mrms", w1)
+    assert nrmse_tol.estate == "mrms"
+    assert nrmse_tol.outcome == "nrmse"
+    assert nrmse_tol.scale_normalized is True
+    assert nrmse_tol.levels == found.rounded
+    expected = tuple(float(format(x, ".2g")) for x in np.percentile(vals, [50, 75, 90]))
+    assert nrmse_tol.levels == expected
+
+    with pytest.raises(ValueError, match="reference"):
+        tl.wave1_nrmse_tolerance("mrms", w1, normalization_basis="reference field std")
+
+    grids = tl.wave1_physical_tolerances("mrms", w1)
+    assert [g.outcome for g in grids] == ["nrmse", "conservation_defect_rel"]
+    assert grids[1].semantics == ("flux_extensive",)
+    assert len(grids[0].levels) == len(grids[1].levels) == 3
+
+    record = tl.build_wave1_tolerance_record({"mrms": w1})
+    assert record["schema_version"] == tl.WAVE1_SCHEMA
+    assert record["estates"]["mrms"]["outcomes"] == ["nrmse", "conservation_defect_rel"]
+    assert json.loads(json.dumps(record))["tolerances"][0]["scale_normalized"] is True
+
+
+def test_wave1_physical_tolerances_supports_vector_metrics():
+    vals = [0.10, 0.20, 0.35, 0.55, 0.90]
+    w1 = _wave1_frame(vals, semantics="vector", include_vector=False)
+
+    grids = tl.wave1_physical_tolerances(
+        "hrrr", w1, include_conservation=False, include_vector_metrics=True
+    )
+    assert [g.outcome for g in grids] == ["nrmse", "vector_rmse"]
+    assert grids[1].semantics == ("vector",)
+    assert len(grids[0].levels) == len(grids[1].levels) == 3

@@ -39,27 +39,46 @@ from sklearn.linear_model import RidgeCV
 from sklearn.preprocessing import OneHotEncoder, SplineTransformer
 
 from terraroute.study.baselines.physics_rule import (
+    PhysicalConstraints,
+    admissible_row_mask,
     complete_configs,
     pool_frames,
     score_choice,
+    score_constrained_choice,
     select_baseline,
+    select_constrained_baseline,
 )
 from terraroute.study.features.frame import (
     LADDER_CATEGORICAL_INPUTS,
     LADDER_NUMERIC_INPUTS,
+    SCHEMA_08_CATEGORICAL_INPUTS,
+    SCHEMA_08_NUMERIC_INPUTS,
     LadderFrame,
     load_ladder_frame,
 )
 
 RUNG_NAME = "additive"
 _CATEGORICAL = tuple(column for column in LADDER_CATEGORICAL_INPUTS if column != "method")
+_SCHEMA_08_CATEGORICAL = tuple(
+    column for column in SCHEMA_08_CATEGORICAL_INPUTS if column != "method"
+)
 _ALPHAS = np.logspace(-3, 3, 13)
 _RELATIVE_SPREAD = 1e-9
 
 
-def _complete_inputs(frame: LadderFrame) -> pd.DataFrame:
+def _has_schema_08_inputs(frame: LadderFrame) -> bool:
+    required = set(SCHEMA_08_NUMERIC_INPUTS) | set(_SCHEMA_08_CATEGORICAL)
+    return required.issubset(frame.inputs.columns)
+
+
+def _complete_inputs(
+    frame: LadderFrame,
+    *,
+    numeric_cols: tuple[str, ...] = LADDER_NUMERIC_INPUTS,
+    categorical_cols: tuple[str, ...] = _CATEGORICAL,
+) -> pd.DataFrame:
     """The input columns the curves read, refused when any value is missing."""
-    used = frame.inputs[[*LADDER_NUMERIC_INPUTS, *_CATEGORICAL]]
+    used = frame.inputs[[*numeric_cols, *categorical_cols]]
     missing = used.columns[used.isna().any()].tolist()
     if missing:
         raise ValueError(f"input(s) {missing} are missing on some rows")
@@ -85,17 +104,29 @@ class AdditiveModel:
     preprocessor: ColumnTransformer
     curves: dict[str, RidgeCV]
     outcome: str
+    numeric_inputs: tuple[str, ...] = LADDER_NUMERIC_INPUTS
+    categorical_inputs: tuple[str, ...] = _CATEGORICAL
 
     @classmethod
-    def fit(cls, train: LadderFrame, *, outcome: str = "rmse", n_knots: int = 3) -> AdditiveModel:
+    def fit(
+        cls,
+        train: LadderFrame,
+        *,
+        outcome: str = "rmse",
+        n_knots: int = 3,
+        include_schema_08: bool | None = None,
+    ) -> AdditiveModel:
         """Fit on a frame of train rows only. Any other row, or a missing input, is refused."""
         if train.keys.empty:
             raise ValueError("the training frame is empty")
         other = sorted(set(train.keys["split"]) - {"train"})
         if other:
             raise ValueError(f"the model is fitted on train rows only, got rows of {other}")
-        used = _complete_inputs(train)
-        numeric = used[list(LADDER_NUMERIC_INPUTS)].astype(float)
+        use_08 = _has_schema_08_inputs(train) if include_schema_08 is None else include_schema_08
+        numeric_cols = SCHEMA_08_NUMERIC_INPUTS if use_08 else LADDER_NUMERIC_INPUTS
+        categorical_cols = _SCHEMA_08_CATEGORICAL if use_08 else _CATEGORICAL
+        used = _complete_inputs(train, numeric_cols=numeric_cols, categorical_cols=categorical_cols)
+        numeric = used[list(numeric_cols)].astype(float)
         spread = numeric.max() - numeric.min()
         varying = spread > _RELATIVE_SPREAD * numeric.abs().max()
         splines = SplineTransformer(n_knots=n_knots, degree=3, include_bias=False)
@@ -103,7 +134,7 @@ class AdditiveModel:
         preprocessor = ColumnTransformer(
             [
                 ("splines", splines, varying.index[varying].tolist()),
-                ("one_hot", one_hot, list(_CATEGORICAL)),
+                ("one_hot", one_hot, list(categorical_cols)),
             ]
         )
         design = preprocessor.fit_transform(used)
@@ -114,7 +145,13 @@ class AdditiveModel:
             curves[method] = RidgeCV(alphas=_ALPHAS).fit(
                 design[rows], train.outcomes.loc[rows, outcome].astype(float)
             )
-        return cls(preprocessor, curves, outcome)
+        return cls(
+            preprocessor,
+            curves,
+            outcome,
+            numeric_inputs=numeric_cols,
+            categorical_inputs=categorical_cols,
+        )
 
     def predict(self, frame: LadderFrame) -> pd.Series:
         """The predicted outcome of every row through its method's curve. A missing input raises."""
@@ -122,7 +159,13 @@ class AdditiveModel:
         unknown = sorted(set(methods) - set(self.curves))
         if unknown:
             raise ValueError(f"no fitted curve for method(s) {unknown}")
-        design = self.preprocessor.transform(_complete_inputs(frame))
+        design = self.preprocessor.transform(
+            _complete_inputs(
+                frame,
+                numeric_cols=self.numeric_inputs,
+                categorical_cols=self.categorical_inputs,
+            )
+        )
         predicted = pd.Series(np.nan, index=frame.inputs.index, name=f"predicted_{self.outcome}")
         for method, curve in self.curves.items():
             rows = (methods == method).to_numpy()
@@ -130,12 +173,29 @@ class AdditiveModel:
                 predicted[rows] = curve.predict(design[rows])
         return predicted
 
-    def route(self, frame: LadderFrame) -> pd.Series:
+    def route(
+        self, frame: LadderFrame, *, constraints: PhysicalConstraints | None = None
+    ) -> pd.Series:
         """Per config, the method with the lowest prediction among the config's rows.
 
-        On tied predictions the config's first row wins.
+        On tied predictions the config's first row wins. When ``constraints``
+        is supplied, routing is restricted to pre-execution physically
+        admissible rows (refusing configs with zero admissible candidates).
         """
-        lowest = self.predict(frame).groupby(frame.keys["config_id"]).idxmin()
+        predicted = self.predict(frame)
+        if constraints is not None:
+            admissible = admissible_row_mask(
+                frame, constraints=constraints, include_outcome_budgets=False
+            )
+            has_adm = admissible.groupby(frame.keys["config_id"]).any()
+            if not has_adm.all():
+                none_left = sorted(has_adm.index[~has_adm])
+                raise ValueError(
+                    f"{len(none_left)} config(s) have no physically admissible candidate: "
+                    f"{none_left[:3]}"
+                )
+            predicted = predicted.where(admissible, np.inf)
+        lowest = predicted.groupby(frame.keys["config_id"]).idxmin()
         return frame.inputs["method"].loc[lowest].set_axis(lowest.index)
 
 
@@ -148,6 +208,36 @@ def compare_with_baseline(model: AdditiveModel, validation: LadderFrame) -> Gate
     choice = select_baseline(validation, outcome=model.outcome)
     complete = complete_configs(validation)
     model_score = score_choice(complete, model.route(complete), outcome=model.outcome)
+    return GateComparison(choice.name, choice.scores[choice.name], model_score)
+
+
+def compare_with_constrained_baseline(
+    model: AdditiveModel,
+    validation: LadderFrame,
+    *,
+    constraints: PhysicalConstraints | None = None,
+    infeasible_penalty: float | None = None,
+) -> GateComparison:
+    """Constraint-aware (budget-feasible) H1 gate comparison on complete validation configs."""
+    active = constraints if constraints is not None else PhysicalConstraints()
+    choice = select_constrained_baseline(
+        validation,
+        outcome=model.outcome,
+        constraints=active,
+        infeasible_penalty=infeasible_penalty,
+    )
+    complete = complete_configs(validation)
+    try:
+        routed = model.route(complete, constraints=active)
+    except TypeError:
+        routed = model.route(complete)
+    model_score = score_constrained_choice(
+        complete,
+        routed,
+        outcome=model.outcome,
+        constraints=active,
+        infeasible_penalty=infeasible_penalty,
+    )
     return GateComparison(choice.name, choice.scores[choice.name], model_score)
 
 

@@ -26,22 +26,30 @@ import hashlib
 import json
 import os
 import sys
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import NamedTuple
 
 import numpy as np
 import pandas as pd
 
+from terraroute.data.contract import normalize_quantity_class
 from terraroute.study.baselines.physics_rule import pool_frames
 from terraroute.study.calibration.run import EXPORT_FILES, RunRefused, estate_exports
 from terraroute.study.features.frame import SPLIT_FILE, LadderFrame, load_ladder_frame
-from terraroute.study.preregistration import ToleranceLevels
+from terraroute.study.preregistration import ToleranceLevels, Wave1ToleranceLevels
 
 ESTATES = ("mrms", "imerg")
 METHOD = "bilinear"
 OUTCOME = "rmse"
 PERCENTILES = (50, 75, 90)
 SCHEMA = "terraroute-tolerance-levels/1"
+WAVE1_SCHEMA = "terraroute-tolerance-levels-wave1/1"
+WAVE1_NRMSE_OUTCOME = "nrmse"
+WAVE1_CONSERVATION_OUTCOME = "conservation_defect_rel"
+WAVE1_VECTOR_OUTCOMES = ("vector_rmse", "vector_curl_rmse", "vector_divergence_rmse")
+WAVE1_DEFAULT_CONSERVATION_LEVELS: tuple[float, ...] = (1e-4, 1e-3, 1e-2)
+WAVE1_DEFAULT_NORMALIZATION_BASIS = "pre-execution source scale (scale_src)"
 RECORD_NAME = "tolerance-levels.json"
 RULE = (
     "three levels per product at the 50th, 75th and 90th percentiles of always-bilinear's "
@@ -107,6 +115,226 @@ def levels(values: pd.Series) -> Levels:
     )
     rounded = tuple(float(format(x, ".2g")) for x in raw)
     return Levels(raw, rounded)  # type: ignore[arg-type]
+
+
+def train_outcome_values(
+    frame: LadderFrame,
+    *,
+    outcome: str = WAVE1_NRMSE_OUTCOME,
+    method: str | None = METHOD,
+    semantics: Sequence[str] = (),
+    take_abs: bool = False,
+) -> pd.Series:
+    """Extract train-only outcome values per config for Wave-1 tolerance anchoring.
+
+    Strictly filters to ``train`` rows (never validation/calibration/test),
+    optionally filtering to ``method`` and normalized ``QuantityClass`` values,
+    and refuses duplicate config rows, empty results, or non-finite values.
+    """
+    rows = frame.rows("train")
+    if outcome not in rows.outcomes.columns:
+        raise ValueError(f"outcome {outcome!r} is missing from train.outcomes")
+
+    keep = np.ones(len(rows.keys), dtype=bool)
+    if method is not None:
+        keep &= (rows.inputs["method"].astype(str) == method).to_numpy()
+    if semantics:
+        if "semantics" not in rows.inputs.columns:
+            raise ValueError("semantics filter requires 'semantics' in frame.inputs")
+        allowed = {normalize_quantity_class(s) for s in semantics}
+        qclasses = rows.inputs["semantics"].astype(str).map(normalize_quantity_class)
+        keep &= qclasses.isin(allowed).to_numpy()
+
+    raw_vals = rows.outcomes[outcome].to_numpy(dtype=float)[keep]
+    if take_abs:
+        raw_vals = np.abs(raw_vals)
+    values = pd.Series(
+        raw_vals,
+        index=pd.Index(rows.keys["config_id"].to_numpy()[keep], name="config_id"),
+        name=outcome,
+    )
+    repeated = values.index[values.index.duplicated()].unique()
+    if len(repeated):
+        label = method or "filtered"
+        raise ValueError(
+            f"{len(repeated)} config(s) have more than one {label} train row for {outcome}, "
+            f"the first being {repeated[0]}"
+        )
+    if values.empty:
+        label = method or "filtered"
+        raise ValueError(f"there are no {label} train rows for {outcome}")
+    bad = int((~np.isfinite(values.to_numpy())).sum())
+    if bad:
+        label = method or "filtered"
+        raise ValueError(f"{bad} {label} train row(s) have a non-finite {outcome}")
+    return values
+
+
+def _percentile_levels(values: pd.Series, percentiles: Sequence[int]) -> Levels:
+    raw = tuple(
+        float(x) for x in np.percentile(values.to_numpy(dtype=float), percentiles, method="linear")
+    )
+    rounded = tuple(float(format(x, ".2g")) for x in raw)
+    return Levels(raw, rounded)  # type: ignore[arg-type]
+
+
+def wave1_nrmse_tolerance(
+    estate: str,
+    frame: LadderFrame,
+    *,
+    method: str = METHOD,
+    percentiles: tuple[int, ...] = PERCENTILES,
+    normalization_basis: str = WAVE1_DEFAULT_NORMALIZATION_BASIS,
+) -> tuple[Wave1ToleranceLevels, Levels]:
+    """Compute validated pre-execution scale-normalized ``nrmse`` tolerance levels from train."""
+    values = train_outcome_values(frame, outcome=WAVE1_NRMSE_OUTCOME, method=method)
+    found = _percentile_levels(values, percentiles)
+    try:
+        tol = Wave1ToleranceLevels(
+            estate=estate,  # type: ignore[arg-type]
+            outcome=WAVE1_NRMSE_OUTCOME,
+            scale_normalized=True,
+            normalization_basis=normalization_basis,
+            levels=found.rounded,
+        )
+    except ValueError as refusal:
+        raise ValueError(
+            f"{estate}: the nrmse levels are refused ({refusal}); raw percentiles "
+            f"{[repr(x) for x in found.raw]}, rounded {list(found.rounded)}"
+        ) from refusal
+    return tol, found
+
+
+def wave1_physical_tolerances(
+    estate: str,
+    frame: LadderFrame,
+    *,
+    method: str = METHOD,
+    percentiles: tuple[int, ...] = PERCENTILES,
+    conservation_levels: tuple[float, ...] = WAVE1_DEFAULT_CONSERVATION_LEVELS,
+    include_conservation: bool | None = None,
+    include_vector_metrics: bool = False,
+    normalization_basis: str = WAVE1_DEFAULT_NORMALIZATION_BASIS,
+) -> tuple[Wave1ToleranceLevels, ...]:
+    """Build matched-length Wave-1 ``NRMSE`` + physical/conservation tolerance grids for an estate.
+
+    Always includes the scale-normalized ``nrmse`` grid anchored strictly on
+    train rows. Adds ``conservation_defect_rel`` tolerances for extensive
+    classes (``flux_extensive`` / ``cell_total``) when present (or requested),
+    and optional vector physical tolerances when ``include_vector_metrics=True``.
+    All returned grids share the same number of levels so they plug directly
+    into :class:`~terraroute.study.preregistration.Wave1Preregistration`.
+    """
+    nrmse_tol, _ = wave1_nrmse_tolerance(
+        estate,
+        frame,
+        method=method,
+        percentiles=percentiles,
+        normalization_basis=normalization_basis,
+    )
+    grids: list[Wave1ToleranceLevels] = [nrmse_tol]
+
+    train = frame.rows("train")
+    present_classes: set[str] = set()
+    if "semantics" in train.inputs.columns and not train.inputs.empty:
+        present_classes = set(train.inputs["semantics"].astype(str).map(normalize_quantity_class))
+
+    extensive_present = tuple(sorted(present_classes & {"flux_extensive", "cell_total"}))
+    want_conservation = (
+        bool(extensive_present) if include_conservation is None else include_conservation
+    )
+    if want_conservation:
+        if len(conservation_levels) != len(nrmse_tol.levels):
+            raise ValueError(
+                f"conservation_levels length ({len(conservation_levels)}) must match "
+                f"nrmse levels length ({len(nrmse_tol.levels)})"
+            )
+        cons_semantics = extensive_present or ("flux_extensive", "cell_total")
+        grids.append(
+            Wave1ToleranceLevels(
+                estate=estate,  # type: ignore[arg-type]
+                outcome=WAVE1_CONSERVATION_OUTCOME,
+                scale_normalized=True,
+                normalization_basis="relative area-integral flux conservation defect",
+                levels=conservation_levels,
+                semantics=cons_semantics,
+            )
+        )
+
+    if include_vector_metrics and "vector" in present_classes:
+        for outcome in WAVE1_VECTOR_OUTCOMES:
+            if outcome not in train.outcomes.columns:
+                continue
+            vals = train_outcome_values(
+                frame,
+                outcome=outcome,
+                method=method,
+                semantics=("vector",),
+            )
+            found = _percentile_levels(vals, percentiles)
+            grids.append(
+                Wave1ToleranceLevels(
+                    estate=estate,  # type: ignore[arg-type]
+                    outcome=outcome,
+                    scale_normalized=False,
+                    normalization_basis="train vector physical metric percentiles",
+                    levels=found.rounded,
+                    semantics=("vector",),
+                )
+            )
+
+    return tuple(grids)
+
+
+def build_wave1_tolerance_record(
+    estate_frames: Mapping[str, LadderFrame],
+    *,
+    method: str = METHOD,
+    percentiles: tuple[int, ...] = PERCENTILES,
+    conservation_levels: tuple[float, ...] = WAVE1_DEFAULT_CONSERVATION_LEVELS,
+    include_vector_metrics: bool = False,
+    normalization_basis: str = WAVE1_DEFAULT_NORMALIZATION_BASIS,
+) -> dict[str, object]:
+    """Assemble a JSON-serializable Wave-1 tolerance record across declared estates."""
+    if not estate_frames:
+        raise ValueError("estate_frames must not be empty")
+    estates_out: dict[str, object] = {}
+    tolerances_out: list[dict[str, object]] = []
+    for estate, frame in estate_frames.items():
+        nrmse_tol, found = wave1_nrmse_tolerance(
+            estate,
+            frame,
+            method=method,
+            percentiles=percentiles,
+            normalization_basis=normalization_basis,
+        )
+        grids = wave1_physical_tolerances(
+            estate,
+            frame,
+            method=method,
+            percentiles=percentiles,
+            conservation_levels=conservation_levels,
+            include_vector_metrics=include_vector_metrics,
+            normalization_basis=normalization_basis,
+        )
+        train = frame.rows("train")
+        estates_out[estate] = {
+            "train_configs": int(train.keys["config_id"].nunique()),
+            "train_families": int(train.keys["family"].nunique()),
+            "nrmse_raw_percentiles": list(found.raw),
+            "nrmse_levels": list(nrmse_tol.levels),
+            "outcomes": [grid.outcome for grid in grids],
+        }
+        for grid in grids:
+            tolerances_out.append(grid.model_dump(mode="json"))
+    return {
+        "schema_version": WAVE1_SCHEMA,
+        "method": method,
+        "percentiles": list(percentiles),
+        "normalization_basis": normalization_basis,
+        "estates": estates_out,
+        "tolerances": tolerances_out,
+    }
 
 
 def _file_hash(path: Path) -> str:
