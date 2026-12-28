@@ -66,27 +66,36 @@ import numpy as np
 import pandas as pd
 
 from terraroute.conformal import grouped_max_radius
+from terraroute.data.contract import normalize_quantity_class
 from terraroute.study.baselines.physics_rule import pool_frames
 from terraroute.study.calibration import risk_control
 from terraroute.study.calibration.compare import (
     OUTCOME,
+    WAVE1_OUTCOME,
     ScoreModels,
     family_half,
     fit_score_models,
     table_of,
 )
-from terraroute.study.calibration.cqr import conformity_scores
-from terraroute.study.calibration.hierarchical import family_quantile
+from terraroute.study.calibration.cqr import conformity_scores, one_sided_residual_scores
+from terraroute.study.calibration.hierarchical import (
+    GLOBAL_STRATUM,
+    UndersizedPolicy,
+    family_quantile,
+    stratified_family_quantile,
+)
 from terraroute.study.calibration.upper_quantile import UpperQuantile
 from terraroute.study.features.frame import LadderFrame, load_ladder_frame
 from terraroute.study.preregistration import (
     EstateScore,
     Preregistration,
+    Wave1Preregistration,
     cross_check,
     load_frozen,
 )
 
 SCHEMA = "terraroute-phase4-record/1"
+WAVE1_SCHEMA = "terraroute-phase4-wave1-record/1"
 RECORD_NAME = "phase4-record.json"
 LOG_NAME = "phase4-attempts.jsonl"
 REHEARSAL_PREFIX = "rehearsal-"
@@ -223,6 +232,13 @@ def _number(value: float) -> float | str:
     return float(value) if math.isfinite(value) else str(float(value))
 
 
+def _optional_number(value: float) -> float | str | None:
+    """Serialize finite numbers, ``"inf"`` for infinity, and ``None`` for undefined NaN rates."""
+    if math.isnan(value):
+        return None
+    return float(value) if math.isfinite(value) else str(float(value))
+
+
 class _Fitted:
     """One estate's train-fitted models and the validation rows that fix them."""
 
@@ -238,9 +254,17 @@ class _Fitted:
             raise RunRefused("the upper quantile model is fitted once and takes one seed")
         settings = {**model.settings, "random_state": model.seeds[0]}
         self.tolerances = [t for t in document.tolerances if t.estate == estate]
-        self.models: ScoreModels = fit_score_models(train, alpha=document.alpha, **settings)
+        self.models: ScoreModels = fit_score_models(
+            train, alpha=document.alpha, epsilons=document.metrics, **settings
+        )
         self.quantiles = {OUTCOME: self.models.quantile} | {
-            t.outcome: UpperQuantile.fit(train, outcome=t.outcome, alpha=document.alpha, **settings)
+            t.outcome: UpperQuantile.fit(
+                train,
+                outcome=t.outcome,
+                alpha=document.alpha,
+                epsilons=document.metrics,
+                **settings,
+            )
             for t in self.tolerances
             if t.outcome != OUTCOME
         }
@@ -273,17 +297,32 @@ def _calibration_frame(
     )
 
 
-def _corrections(document: Preregistration, table: pd.DataFrame, events, families) -> dict:
-    residual = (table["error"] - table["prediction"]).abs().to_numpy()
+def _corrections(
+    document: Preregistration | Wave1Preregistration,
+    table: pd.DataFrame,
+    events,
+    families,
+    *,
+    score_outcome: str = OUTCOME,
+) -> dict:
     scores = {
         "cqr": conformity_scores(
             errors=table["error"],
             quantiles=table["quantile"],
             unit_ids=events,
-            epsilon=document.metrics[OUTCOME],
+            epsilon=document.metrics[score_outcome],
         ),
-        "locally_weighted": residual / table["spread"].to_numpy(),
-        "constant_radius": residual,
+        "locally_weighted": one_sided_residual_scores(
+            errors=table["error"],
+            predictions=table["prediction"],
+            spreads=table["spread"],
+            unit_ids=events,
+        ),
+        "constant_radius": one_sided_residual_scores(
+            errors=table["error"],
+            predictions=table["prediction"],
+            unit_ids=events,
+        ),
     }
     out = {}
     for coverage in document.coverage_levels:
@@ -298,6 +337,291 @@ def _corrections(document: Preregistration, table: pd.DataFrame, events, familie
                 "families": family.families,
             }
     return out
+
+
+def _applicable_frame(frame: LadderFrame, tolerances) -> pd.DataFrame:
+    raw_sem = frame.inputs["semantics"].astype(str)
+    norm_sem = raw_sem.map(lambda s: normalize_quantity_class(s) if s else s)
+    cols = {}
+    for tol in tolerances:
+        if not tol.semantics:
+            cols[tol.outcome] = pd.Series(True, index=frame.inputs.index, dtype=bool)
+        else:
+            allowed_raw = set(tol.semantics)
+            allowed_norm = {normalize_quantity_class(s) for s in tol.semantics}
+            cols[tol.outcome] = raw_sem.isin(allowed_raw) | norm_sem.isin(allowed_norm)
+    return pd.DataFrame(cols, index=frame.inputs.index).astype(bool)
+
+
+def _extract_stratum_series(frame: LadderFrame, column: str) -> pd.Series:
+    if column in frame.inputs.columns:
+        return frame.inputs[column]
+    if column in frame.keys.columns:
+        return frame.keys[column]
+    raise RunRefused(f"stratum column {column!r} is absent from both inputs and keys")
+
+
+def calibrate_wave1_estate(
+    document: Wave1Preregistration,
+    estate: str,
+    train: LadderFrame,
+    calibration: LadderFrame,
+    *,
+    validation: LadderFrame | None = None,
+    score_outcome: str = WAVE1_OUTCOME,
+    stratum_col: str | None = None,
+    coarsen_col: str | None = None,
+    on_undersized: UndersizedPolicy = "fail_closed",
+    multiple_testing: risk_control.MultipleTesting = "bonferroni",
+    min_executed_families: int | None = None,
+    bootstrap_resamples: int | None = None,
+    bootstrap_seed: int | None = None,
+) -> dict:
+    """Calibrate one Wave-1 estate on ``NRMSE`` + physical/conservation tolerance grids.
+
+    Enforces strict train/calibration family separation (never pooling
+    calibration or test rows into base training), strictly one-sided upper
+    conformity scores, stratified family-level split CQR (``K_g >= min_families``),
+    and LTT/RCPS family-level Clopper-Pearson selective-risk bounds
+    (``lambda >= 0``, ``K_exec >= K_min``) alongside marginal CRC with a
+    family-cluster bootstrap selective-risk audit.
+    """
+    scores_by_estate = {s.estate: s for s in document.scores.per_estate}
+    if estate not in scores_by_estate:
+        raise RunRefused(f"estate {estate!r} is not declared in Wave-1 scores.per_estate")
+    score_spec = scores_by_estate[estate]
+
+    model_spec = document.ladder.upper_quantile
+    if estate not in model_spec.estates:
+        raise RunRefused(f"the upper quantile model is not declared for {estate!r}")
+    if len(model_spec.seeds) != 1:
+        raise RunRefused("the upper quantile model is fitted once and takes one seed")
+    if score_outcome not in document.metrics:
+        raise RunRefused(f"score_outcome {score_outcome!r} is absent from document.metrics")
+
+    if train.keys.empty or calibration.keys.empty:
+        raise RunRefused("train and calibration frames must be non-empty")
+    if set(train.keys["split"]) != {"train"}:
+        raise RunRefused(
+            f"Wave-1 base training requires train rows only, got {sorted(set(train.keys['split']))}"
+        )
+    if set(calibration.keys["split"]) != {"calibration"}:
+        raise RunRefused(
+            "Wave-1 calibration requires calibration rows only, got "
+            f"{sorted(set(calibration.keys['split']))}"
+        )
+    train_families = set(train.keys[score_spec.family_unit].astype(str))
+    cal_families = set(calibration.keys[score_spec.family_unit].astype(str))
+    overlap = sorted(train_families & cal_families)
+    if overlap:
+        raise RunRefused(
+            f"train and calibration families must be strictly disjoint; overlap: {overlap[:5]}"
+        )
+    if validation is not None:
+        if validation.keys.empty or set(validation.keys["split"]) != {"validation"}:
+            raise RunRefused("validation frame must contain non-empty validation rows only")
+
+    settings = {**model_spec.settings, "random_state": model_spec.seeds[0]}
+    tolerances = [t for t in document.tolerances if t.estate == estate]
+    score_models = fit_score_models(
+        train,
+        alpha=document.alpha,
+        outcome=score_outcome,
+        epsilons=document.metrics,
+        **settings,
+    )
+    quantiles = {score_outcome: score_models.quantile} | {
+        t.outcome: UpperQuantile.fit(
+            train,
+            outcome=t.outcome,
+            alpha=document.alpha,
+            epsilons=document.metrics,
+            **settings,
+        )
+        for t in tolerances
+        if t.outcome != score_outcome
+    }
+
+    models_fixed: dict[str, str] = {}
+    if validation is not None:
+        fixed = {f"upper_quantile:{o}": m.predict(validation) for o, m in quantiles.items()}
+        fixed["point"] = score_models.point.predict(validation)
+        fixed["spread"] = score_models.spread.predict(validation)
+        models_fixed = {name: _hash(preds) for name, preds in sorted(fixed.items())}
+
+    events = calibration.keys[score_spec.event_unit].to_numpy()
+    families = calibration.keys[score_spec.family_unit].to_numpy()
+    cal_table = table_of(score_models, calibration, outcome=score_outcome)
+    corrections = _corrections(
+        document, cal_table, events, families, score_outcome=score_outcome
+    )
+
+    cqr_scores = conformity_scores(
+        errors=cal_table["error"],
+        quantiles=cal_table["quantile"],
+        unit_ids=events,
+        epsilon=document.metrics[score_outcome],
+    )
+    strata_series = (
+        pd.Series(GLOBAL_STRATUM, index=calibration.keys.index)
+        if stratum_col is None
+        else _extract_stratum_series(calibration, stratum_col)
+    )
+    coarsen_series = (
+        None if coarsen_col is None else _extract_stratum_series(calibration, coarsen_col)
+    )
+    min_fams = document.confirmatory_tests.min_families
+    stratified_cqr: dict[str, dict] = {}
+    for coverage in document.coverage_levels:
+        strat = stratified_family_quantile(
+            scores=pd.Series(cqr_scores, index=calibration.keys.index),
+            unit_ids=calibration.keys[score_spec.event_unit],
+            family_ids=calibration.keys[score_spec.family_unit],
+            strata=strata_series,
+            coverage=coverage,
+            min_families=min_fams,
+            coarsen_to=coarsen_series,
+            on_undersized=on_undersized,
+        )
+        stratified_cqr[str(coverage)] = {
+            "min_families": min_fams,
+            "on_undersized": on_undersized,
+            "global": {
+                "value": _number(strat.global_quantile.value),
+                "families": strat.global_quantile.families,
+            },
+            "strata": {
+                label: {
+                    "value": _number(entry.value),
+                    "families": entry.families,
+                    "effective_families": entry.effective_families,
+                    "coarsened_to": entry.coarsened_to,
+                    "fail_closed": entry.fail_closed,
+                }
+                for label, entry in strat.strata.items()
+            },
+        }
+
+    outcomes = [t.outcome for t in tolerances]
+    cal_quantiles = pd.DataFrame({o: quantiles[o].predict(calibration) for o in outcomes})
+    applicable = _applicable_frame(calibration, tolerances)
+    order = {method: rank for rank, method in enumerate(document.decision.cost_order)}
+    methods = calibration.inputs["method"].astype(str)
+    if not set(methods) <= set(order):
+        raise RunRefused(f"methods {sorted(set(methods) - set(order))} have no place in the cost")
+    costs = methods.map(order).to_numpy()
+    margin_grid = np.asarray(document.decision.margin_grid, dtype=float)
+    delta = document.confirmatory_tests.selective_risk_delta
+    k_min = min_fams if min_executed_families is None else min_executed_families
+    n_boot = (
+        document.analysis.bootstrap_resamples
+        if bootstrap_resamples is None
+        else bootstrap_resamples
+    )
+    boot_seed = (
+        document.analysis.bootstrap_seed if bootstrap_seed is None else bootstrap_seed
+    )
+
+    margin_records = []
+    for level in range(len(tolerances[0].levels)):
+        at_level = {t.outcome: t.levels[level] for t in tolerances}
+        hr = risk_control.headroom(
+            quantiles=cal_quantiles,
+            tolerances=at_level,
+            epsilons={o: document.metrics[o] for o in outcomes},
+            applicable=applicable,
+        )
+        brk = risk_control.breaks_tolerance(
+            errors=calibration.outcomes[outcomes],
+            tolerances=at_level,
+            applicable=applicable,
+        )
+        selective = risk_control.select_selective_margin(
+            headroom=hr,
+            breaks=brk,
+            cost=costs,
+            event_ids=events,
+            family_ids=families,
+            margins=margin_grid,
+            alpha=document.alpha,
+            delta=delta,
+            min_executed_families=k_min,
+            multiple_testing=multiple_testing,
+        )
+        marginal = risk_control.select_margin(
+            headroom=hr,
+            breaks=brk,
+            cost=costs,
+            event_ids=events,
+            margins=margin_grid,
+            alpha=document.alpha,
+        )
+        audit = risk_control.audit_selective_risk(
+            headroom=hr,
+            breaks=brk,
+            cost=costs,
+            event_ids=events,
+            family_ids=families,
+            margin=marginal.value,
+            delta=delta,
+            n_resamples=n_boot,
+            bootstrap_seed=boot_seed,
+        )
+        margin_records.append(
+            {
+                "tolerances": at_level,
+                "ltt_rcps_selective": {
+                    "controls_selective_risk": True,
+                    "margin": _number(selective.value),
+                    "clopper_pearson_upper": _number(selective.clopper_pearson_upper),
+                    "empirical_selective_risk": _optional_number(
+                        selective.empirical_selective_risk
+                    ),
+                    "executed_families": selective.executed_families,
+                    "violated_families": selective.violated_families,
+                    "total_families": selective.total_families,
+                    "delta": selective.delta,
+                    "min_executed_families": selective.min_executed_families,
+                    "multiple_testing": selective.multiple_testing,
+                },
+                "marginal_crc": {
+                    "controls_selective_risk": False,
+                    "margin": _number(marginal.value),
+                    "corrected_risk": _number(marginal.corrected_risk),
+                    "events": marginal.events,
+                },
+                "marginal_crc_selective_audit": {
+                    "execution_rate": audit.execution_rate,
+                    "family_execution_rate": audit.family_execution_rate,
+                    "marginal_risk": audit.marginal_risk,
+                    "selective_risk": _optional_number(audit.selective_risk),
+                    "family_selective_risk": _optional_number(audit.family_selective_risk),
+                    "clopper_pearson_upper": _number(audit.clopper_pearson_upper),
+                    "bootstrap_upper": _optional_number(audit.bootstrap_upper),
+                    "bootstrap_empty_draws": audit.bootstrap_empty_draws,
+                    "delta": audit.delta,
+                    "n_resamples": audit.n_resamples,
+                },
+            }
+        )
+
+    return {
+        "schema_version": WAVE1_SCHEMA,
+        "preregistration_sha256": document.sha256(),
+        "estate": estate,
+        "chosen_score": score_spec.chosen,
+        "score_outcome": score_outcome,
+        "alpha": document.alpha,
+        "selective_risk_delta": delta,
+        "train_rows": len(train.keys),
+        "calibration_rows": len(calibration.keys),
+        "calibration_events": int(pd.Series(events).nunique()),
+        "calibration_families": int(pd.Series(families).nunique()),
+        "models_fixed": models_fixed,
+        "corrections": corrections,
+        "stratified_cqr": stratified_cqr,
+        "margins": margin_records,
+    }
 
 
 def _margins(document: Preregistration, fitted: _Fitted, frame: LadderFrame, events) -> list:

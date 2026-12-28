@@ -208,3 +208,98 @@ def test_the_entry_point_prints_the_three_scores_and_one_choice_on_the_course_sa
 def test_the_entry_point_requires_alpha():
     with pytest.raises(SystemExit):
         compare.main([str(COURSE_MRMS), "--labels-only"])
+
+
+def test_pinball_loss_and_winkler_score_are_affine_equivalent_and_handle_infinity():
+    errors = np.array([0.5, 2.0, 1.0])
+    bounds = np.array([1.0, 1.0, math.inf])
+    alpha = 0.1
+
+    pinball = compare.pinball_loss(errors, bounds, alpha)
+    winkler = compare.winkler_score(errors, bounds, alpha)
+
+    assert pinball[:2] == pytest.approx([0.1 * 0.5, 0.9 * 1.0])
+    assert winkler[:2] == pytest.approx([1.0, 1.0 + 1.0 / 0.1])
+    assert winkler[:2] == pytest.approx(pinball[:2] / alpha + errors[:2])
+    assert math.isinf(pinball[2]) and pinball[2] > 0
+    assert math.isinf(winkler[2]) and winkler[2] > 0
+
+
+def test_proper_score_selection_replaces_brittle_ninety_percent_validation_cliff():
+    # CQR has 0.896 validation coverage (0.4% shy of 0.90) with tight bounds and best Winkler;
+    # locally_weighted has 0.901 coverage with 3x worse width and much worse Winkler score.
+    summary = pd.DataFrame(
+        {
+            "coverage": [0.896, 0.901, 0.905],
+            "median_width": [0.12, 0.36, 0.50],
+            "pinball_loss": [0.015, 0.042, 0.060],
+            "winkler_score": [0.18, 0.45, 0.63],
+        },
+        index=list(compare.SCORES),
+    )
+
+    assert compare.choose(summary, coverage=0.90) == "cqr"
+    assert compare.choose(summary, method="pinball") == "cqr"
+    assert compare.choose(summary, method="winkler") == "cqr"
+    # Legacy cliff would have rejected CQR over 0.4% sampling noise.
+    assert compare.choose(summary, coverage=0.90, method="cliff") == "locally_weighted"
+
+
+def test_score_fold_uses_strictly_one_sided_signed_residuals_not_unsigned_abs():
+    rng = np.random.default_rng(13)
+    n_cfg = 60
+    errors = rng.uniform(0.1, 1.0, size=n_cfg)
+    # Half of calibration rows wildly over-predicted; signed excess stays small.
+    predictions = np.where(np.arange(n_cfg) % 2 == 0, errors + 100.0, errors - 0.1)
+    cal = pd.DataFrame(
+        {
+            "config": np.arange(n_cfg),
+            "half": 0,
+            "error": errors,
+            "quantile": np.log(errors + EPSILON),
+            "prediction": predictions,
+            "spread": 1.0,
+        }
+    )
+    scored = cal.assign(config=np.arange(n_cfg, 2 * n_cfg), half=1, prediction=0.5)
+
+    bounds, _ = compare.score_fold(cal, scored, coverage=0.9, epsilon=EPSILON)
+
+    # Under unsigned abs, constant_radius / locally_weighted bounds would exceed 100.0!
+    assert bounds["constant_radius"].median() < 2.0
+    assert bounds["locally_weighted"].median() < 2.0
+
+
+def test_compare_scores_reports_both_marginal_and_selective_risk_with_tolerance():
+    table = _planted(400, seed=5)
+    table["family"] = table["config"]
+    summary = compare.compare_scores(table, coverage=COVERAGE, epsilon=EPSILON, tolerance=0.5)
+
+    for col in (
+        "pinball_loss",
+        "winkler_score",
+        "execution_rate",
+        "marginal_risk",
+        "selective_risk",
+        "family_selective_risk",
+        "clopper_pearson_upper",
+    ):
+        assert col in summary.columns
+    assert (summary["marginal_risk"] <= summary["selective_risk"].fillna(1.0) + 1e-12).all()
+    assert (summary["execution_rate"] >= 0.0).all() and (summary["execution_rate"] <= 1.0).all()
+
+
+def test_score_table_supports_wave1_nrmse_outcome():
+    pooled = load_ladder_frame(COURSE_MRMS, require_pairs=False)
+    nrmse_pooled = LadderFrame(
+        pooled.keys,
+        pooled.inputs,
+        pooled.outcomes.assign(nrmse=pooled.outcomes["rmse"] / 2.0),
+        pooled.splits,
+    )
+    table = compare.score_table(nrmse_pooled, alpha=0.1, outcome="nrmse")
+    summary = compare.compare_scores(table, coverage=0.9, epsilon=1e-8)
+
+    assert len(table) == len(pooled.rows("validation").keys)
+    assert np.isfinite(summary["winkler_score"]).any()
+    assert compare.choose(summary, coverage=0.9) in compare.SCORES

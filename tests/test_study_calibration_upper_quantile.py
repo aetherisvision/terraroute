@@ -246,3 +246,85 @@ def test_the_course_sample_gives_a_finite_quantile_on_every_validation_row():
 
     assert len(quantiles) == len(frame.rows("validation").keys) > 0
     assert np.isfinite(quantiles).all()
+
+
+@pytest.mark.parametrize(
+    ("outcome", "expected"),
+    [
+        ("rmse", 1e-8),
+        ("nrmse", 1e-8),
+        ("conservation_defect_rel", 1e-12),
+        ("vector_rmse", 1e-8),
+        ("vector_nrmse", 1e-8),
+        ("speed_bias", 1e-8),
+        ("vorticity_rmse", 1e-12),
+        ("vector_curl_rmse", 1e-12),
+        ("divergence_rmse", 1e-12),
+        ("vector_divergence_rmse", 1e-12),
+        ("bound_violation", 1e-12),
+    ],
+)
+def test_wave1_outcome_epsilons_resolve_per_outcome_floors(outcome, expected):
+    assert upper_quantile.resolve_epsilon(outcome) == expected
+    assert upper_quantile.OUTCOME_EPSILON[outcome] == expected
+
+
+@pytest.mark.parametrize(
+    ("unit", "expected"),
+    [
+        ("mm/h", 1e-8),
+        ("m/s", 1e-8),
+        ("W/m^2", 1e-6),
+        ("K", 1e-6),
+        ("s^-1", 1e-12),
+        ("dimensionless", 1e-8),
+    ],
+)
+def test_resolve_epsilon_supports_physical_unit_floors_and_precedence(unit, expected):
+    assert upper_quantile.resolve_epsilon("rmse", unit=unit) == expected
+    assert upper_quantile.resolve_epsilon("rmse", epsilons={"rmse": 5e-7}, unit=unit) == 5e-7
+    assert (
+        upper_quantile.resolve_epsilon("rmse", epsilon=2e-9, epsilons={"rmse": 5e-7}, unit=unit)
+        == 2e-9
+    )
+
+
+def test_resolve_epsilon_refuses_unknown_unit_or_invalid_override():
+    with pytest.raises(ValueError, match="unit"):
+        upper_quantile.resolve_epsilon("rmse", unit="furlongs/fortnight")
+    with pytest.raises(ValueError, match="epsilon"):
+        upper_quantile.resolve_epsilon("nrmse", epsilon=0.0)
+    with pytest.raises(ValueError, match="epsilon"):
+        upper_quantile.resolve_epsilon("nrmse", epsilon=True)
+
+
+def test_fit_supports_wave1_nrmse_vector_and_multi_unit_scales(train):
+    multi = _with(
+        train,
+        "outcomes",
+        nrmse=train.outcomes["rmse"] / 2.0,
+        vector_rmse=train.outcomes["rmse"] * 3.0,
+        speed_bias=train.outcomes["rmse"] * 0.5,
+        vorticity_rmse=train.outcomes["rmse"] * 1e-5,
+        divergence_rmse=train.outcomes["rmse"] * 1e-5,
+    )
+    fresh = _planted(4, seed=9)
+    nrmse_fit = UpperQuantile.fit(multi, outcome="nrmse", alpha=ALPHA)
+    vort_fit = UpperQuantile.fit(multi, outcome="vorticity_rmse", alpha=ALPHA)
+    radiance_fit = UpperQuantile.fit(multi, outcome="rmse", alpha=ALPHA, unit="W/m^2")
+    sst_fit = UpperQuantile.fit(multi, outcome="rmse", alpha=ALPHA, unit="K")
+
+    assert nrmse_fit.epsilon == 1e-8
+    assert vort_fit.epsilon == 1e-12
+    assert radiance_fit.epsilon == 1e-6
+    assert sst_fit.epsilon == 1e-6
+    assert np.isfinite(nrmse_fit.predict(fresh)).all()
+    assert np.isfinite(vort_fit.predict(fresh)).all()
+    assert (nrmse_fit.predict(fresh) - vort_fit.predict(fresh)).to_numpy() == pytest.approx(
+        math.log(0.5 / 1e-5), abs=0.15
+    )
+
+
+def test_fit_refuses_missing_outcome_column_even_when_epsilon_is_known(train):
+    with pytest.raises(ValueError, match="nrmse"):
+        UpperQuantile.fit(train, outcome="nrmse", alpha=ALPHA)
