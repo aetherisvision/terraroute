@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -15,10 +15,14 @@ from terraroute.study.estates.cases import Geometry
 from terraroute.study.estates.imerg_harmony import (
     COLLECTION_ID,
     IMERG_GEOMETRIES,
+    ArchiveCompletenessReport,
     HarmonyError,
     cases_for_day,
+    check_imerg_2025_completeness,
+    check_imerg_archive_completeness,
     cmr_granule_id,
     cmr_search_url,
+    cmr_year_search_url,
     fetch_imerg_subset,
     harmony_subset_url,
 )
@@ -151,3 +155,84 @@ def test_cases_for_day_builds_the_geometries_from_the_subset(tmp_path, monkeypat
 
 def test_default_geometries_fit_a_ten_cell_window():
     assert [g.label for g in IMERG_GEOMETRIES] == ["shifted", "reconstruction-f2", "unnested-5to3"]
+
+
+def _year_entries(
+    year: int,
+    *,
+    drop_days: set[date] | frozenset[date] = frozenset(),
+    dup_days: set[date] | frozenset[date] = frozenset(),
+):
+    entries = []
+    cur = date(year, 1, 1)
+    end = date(year, 12, 31)
+    while cur <= end:
+        if cur not in drop_days:
+            entries.append(
+                {
+                    "id": f"G-{cur.isoformat()}-GES_DISC",
+                    "time_start": f"{cur.isoformat()}T00:00:00.000Z",
+                }
+            )
+            if cur in dup_days:
+                entries.append(
+                    {
+                        "id": f"G-{cur.isoformat()}-DUP-GES_DISC",
+                        "time_start": f"{cur.isoformat()}T00:00:00.000Z",
+                    }
+                )
+        cur += timedelta(days=1)
+    return entries
+
+
+def test_imerg_2025_archive_completeness_complete_incomplete_duplicates_and_pagination():
+    url = cmr_year_search_url(2025, page_num=1, page_size=200)
+    assert f"collection_concept_id={COLLECTION_ID}" in url
+    assert "temporal=2025-01-01T00:00:00Z,2025-12-31T23:59:59Z" in url
+    assert "page_size=200&page_num=1" in url
+
+    # Complete 2025 archive paginated across two pages of 200.
+    all_2025 = _year_entries(2025)
+    pages = {
+        "page_num=1": json.dumps({"feed": {"entry": all_2025[:200]}}).encode(),
+        "page_num=2": json.dumps({"feed": {"entry": all_2025[200:]}}).encode(),
+    }
+
+    def paged_opener(u: str) -> bytes:
+        for token, payload in pages.items():
+            if token in u:
+                return payload
+        raise AssertionError(f"unexpected page request {u}")
+
+    complete = check_imerg_2025_completeness(opener=paged_opener, page_size=200)
+    assert isinstance(complete, ArchiveCompletenessReport)
+    assert complete.year == 2025
+    assert complete.expected_days == 365 and complete.observed_days == 365
+    assert complete.missing_dates == () and complete.duplicate_dates == ()
+    assert complete.first_available == date(2025, 1, 1)
+    assert complete.last_available == date(2025, 12, 31)
+    assert complete.completeness_fraction == pytest.approx(1.0)
+    assert complete.is_complete is True
+
+    # Incomplete 2025 archive (missing late December due to Final-run latency).
+    missing_set = {date(2025, 12, 30), date(2025, 12, 31)}
+    incomplete_entries = _year_entries(2025, drop_days=missing_set)
+    incomplete = check_imerg_2025_completeness(
+        opener=lambda _u: json.dumps({"feed": {"entry": incomplete_entries}}).encode()
+    )
+    assert incomplete.is_complete is False
+    assert incomplete.observed_days == 363
+    assert incomplete.missing_dates == (date(2025, 12, 30), date(2025, 12, 31))
+
+    # Duplicate granule day fails completeness check.
+    dup_entries = _year_entries(2025, dup_days={date(2025, 6, 15)})
+    dup_report = check_imerg_archive_completeness(
+        2025,
+        opener=lambda _u: json.dumps({"feed": {"entry": dup_entries}}).encode(),
+    )
+    assert dup_report.is_complete is False
+    assert dup_report.duplicate_dates == (date(2025, 6, 15),)
+
+    # Malformed CMR response raises HarmonyError.
+    with pytest.raises(HarmonyError, match="CMR"):
+        check_imerg_2025_completeness(opener=lambda _u: b"<html>error</html>")
