@@ -25,17 +25,26 @@ NEAREST_TIE_REL_TOL = 1e-9
 
 METHODS: tuple[str, ...] = ("nearest", "bilinear", "conservative")
 Method = Literal["nearest", "bilinear", "conservative"]
+EXTENDED_METHODS: tuple[str, ...] = ("nearest", "bilinear", "patch", "bicubic", "conservative")
+ExtendedMethod = Literal["nearest", "bilinear", "patch", "bicubic", "conservative"]
+MASK_POLICIES: tuple[str, ...] = ("fracarea", "destarea")
+MaskPolicy = Literal["fracarea", "destarea"]
 TieRule = Literal["per_axis", "great_circle"]
 
 ESMF_METHODS: dict[str, str] = {
     "nearest": "nearest_s2d",
     "bilinear": "bilinear",
+    "patch": "patch",
+    "bicubic": "patch",
     "conservative": "conservative_normed",
 }
-"""The ESMF method behind each writer method. Conservative is normalised by the
-fraction of each target cell the source covers, so a constant field stays
-constant on partly covered cells and the writer's support check on a field of
-ones passes; plain ``conservative`` scales those cells by their coverage."""
+"""The ESMF method behind each writer method. Conservative defaults to
+``conservative_normed`` (``FRACAREA``), which normalises by the fraction of each
+target cell the source covers so a constant field stays constant on partly
+covered cells and the writer's support check on a field of ones passes; explicit
+``DESTAREA`` (plain ``conservative``) scales those cells by their coverage to
+conserve masked extensive integrals. ``bicubic`` aliases ESMF's higher-order
+``patch`` recovery operator."""
 
 
 class EngineUnavailable(ImportError):
@@ -108,9 +117,14 @@ class GeoGrid:
         digest.update(b"periodic" if self.periodic else b"bounded")
         return digest.hexdigest()
 
-    def to_dataset(self) -> xr.Dataset:
-        """The ``lon, lat, lon_b, lat_b`` Dataset xESMF reads: centres and edges in degrees."""
-        return xr.Dataset(
+    def to_dataset(self, *, mask: np.ndarray | None = None) -> xr.Dataset:
+        """The ``lon, lat, lon_b, lat_b`` Dataset xESMF reads: centres and edges in degrees.
+
+        When ``mask`` is provided, it must match ``self.shape`` with truthy/1
+        indicating valid cells and falsy/0 indicating masked cells, matching
+        xESMF's ``mask`` convention.
+        """
+        ds = xr.Dataset(
             coords={
                 "lon": (["lon"], self.lon_centers),
                 "lat": (["lat"], self.lat_centers),
@@ -118,6 +132,9 @@ class GeoGrid:
                 "lat_b": (["lat_b"], self.lat_edges),
             }
         )
+        if mask is not None:
+            ds["mask"] = (["lat", "lon"], _normalize_mask(mask, self.shape, name="mask"))
+        return ds
 
 
 def spherical_cell_areas(grid: GeoGrid, *, radius_km: float = EARTH_RADIUS_KM) -> np.ndarray:
@@ -225,10 +242,44 @@ class RegridResult:
 
 
 _REGRIDDERS: dict[tuple[str, str, str], object] = {}
+_MASKED_REGRIDDERS: dict[tuple[str, str, str, str, str, str], object] = {}
 
 
 def clear_regridder_cache() -> None:
     _REGRIDDERS.clear()
+    _MASKED_REGRIDDERS.clear()
+
+
+def _normalize_mask(
+    mask: np.ndarray, expected_shape: tuple[int, int], *, name: str = "mask"
+) -> np.ndarray:
+    """Validate a 2-D validity mask (1/True = valid, 0/False = masked) for xESMF."""
+    arr = np.asarray(mask)
+    if arr.shape != expected_shape:
+        raise ValueError(f"{name} has shape {arr.shape}; expected {expected_shape}")
+    if arr.dtype == np.bool_:
+        return arr.astype(np.int32)
+    numeric = np.asarray(arr, dtype=float)
+    if not np.all(np.isfinite(numeric)) or not np.all((numeric == 0.0) | (numeric == 1.0)):
+        raise ValueError(f"{name} must contain only boolean or 0/1 validity entries")
+    return numeric.astype(np.int32)
+
+
+def _mask_key(mask: np.ndarray | None, expected_shape: tuple[int, int], *, name: str) -> str:
+    if mask is None:
+        return "none"
+    normalized = _normalize_mask(mask, expected_shape, name=name)
+    return hashlib.sha256(normalized.tobytes()).hexdigest()
+
+
+def _resolve_esmf_method(method: str, mask_policy: MaskPolicy = "fracarea") -> str:
+    if method not in ESMF_METHODS:
+        raise ValueError(f"unknown method {method!r}; expected one of {EXTENDED_METHODS}")
+    if mask_policy not in MASK_POLICIES:
+        raise ValueError(f"unknown mask_policy {mask_policy!r}; expected one of {MASK_POLICIES}")
+    if method == "conservative":
+        return "conservative_normed" if mask_policy == "fracarea" else "conservative"
+    return ESMF_METHODS[method]
 
 
 def _engine():
@@ -240,34 +291,75 @@ def _engine():
         ) from error
 
 
-def _build(method: str, source: GeoGrid, target: GeoGrid):
+def _build(
+    method: str,
+    source: GeoGrid,
+    target: GeoGrid,
+    *,
+    mask_policy: MaskPolicy = "fracarea",
+    src_mask: np.ndarray | None = None,
+    dst_mask: np.ndarray | None = None,
+):
     """Declare the policy for one method and let ESMF compute the weights."""
     xe = _engine()
-    esmf_method = ESMF_METHODS[method]
+    esmf_method = _resolve_esmf_method(method, mask_policy)
     options: dict[str, object] = {"unmapped_to_nan": True}
     if method == "conservative":
         periodic = False
     else:
         periodic = source.periodic
-        if method == "bilinear":
+        if method in ("bilinear", "patch", "bicubic"):
             options["extrap_method"] = None
     return xe.Regridder(
-        source.to_dataset(), target.to_dataset(), esmf_method, periodic=periodic, **options
+        source.to_dataset(mask=src_mask),
+        target.to_dataset(mask=dst_mask),
+        esmf_method,
+        periodic=periodic,
+        **options,
     )
 
 
-def _regridder(method: str, source: GeoGrid, target: GeoGrid) -> tuple[object, bool]:
-    if method not in ESMF_METHODS:
-        raise ValueError(f"unknown method {method!r}; expected one of {METHODS}")
-    key = (method, source.key, target.key)
-    cached = key in _REGRIDDERS
+def _regridder(
+    method: str,
+    source: GeoGrid,
+    target: GeoGrid,
+    *,
+    mask_policy: MaskPolicy = "fracarea",
+    src_mask: np.ndarray | None = None,
+    dst_mask: np.ndarray | None = None,
+) -> tuple[object, bool]:
+    _resolve_esmf_method(method, mask_policy)
+    if mask_policy == "fracarea" and src_mask is None and dst_mask is None:
+        key = (method, source.key, target.key)
+        cached = key in _REGRIDDERS
+        if not cached:
+            _REGRIDDERS[key] = _build(method, source, target, mask_policy=mask_policy)
+        return _REGRIDDERS[key], cached
+    src_mkey = _mask_key(src_mask, source.shape, name="src_mask")
+    dst_mkey = _mask_key(dst_mask, target.shape, name="dst_mask")
+    mkey = (method, mask_policy, source.key, target.key, src_mkey, dst_mkey)
+    cached = mkey in _MASKED_REGRIDDERS
     if not cached:
-        _REGRIDDERS[key] = _build(method, source, target)
-    return _REGRIDDERS[key], cached
+        _MASKED_REGRIDDERS[mkey] = _build(
+            method,
+            source,
+            target,
+            mask_policy=mask_policy,
+            src_mask=src_mask,
+            dst_mask=dst_mask,
+        )
+    return _MASKED_REGRIDDERS[mkey], cached
 
 
 def regrid_timed(
-    method: Method, values: np.ndarray, source: GeoGrid, target: GeoGrid
+    method: ExtendedMethod,
+    values: np.ndarray,
+    source: GeoGrid,
+    target: GeoGrid,
+    *,
+    mask_policy: MaskPolicy = "fracarea",
+    src_mask: np.ndarray | None = None,
+    dst_mask: np.ndarray | None = None,
 ) -> RegridResult:
     """Apply one method and report weight build and apply times separately.
 
@@ -279,7 +371,14 @@ def regrid_timed(
     if data.shape != source.shape:
         raise ValueError(f"values have shape {data.shape}; the source grid is {source.shape}")
     start = perf_counter()
-    regridder, cached = _regridder(method, source, target)
+    regridder, cached = _regridder(
+        method,
+        source,
+        target,
+        mask_policy=mask_policy,
+        src_mask=src_mask,
+        dst_mask=dst_mask,
+    )
     build_s = 0.0 if cached else perf_counter() - start
     start = perf_counter()
     out = np.asarray(regridder(data), dtype=float)
@@ -288,7 +387,13 @@ def regrid_timed(
 
 
 def regrid_weights(
-    method: Method, source: GeoGrid, target: GeoGrid
+    method: ExtendedMethod,
+    source: GeoGrid,
+    target: GeoGrid,
+    *,
+    mask_policy: MaskPolicy = "fracarea",
+    src_mask: np.ndarray | None = None,
+    dst_mask: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """The weights ESMF built for one method, as ``(rows, cols, values, mapped)``.
 
@@ -299,7 +404,14 @@ def regrid_weights(
     matrix costs nothing beyond the build, where one call per source basis
     field costs 1 to 30 ms each.
     """
-    regridder, _ = _regridder(method, source, target)
+    regridder, _ = _regridder(
+        method,
+        source,
+        target,
+        mask_policy=mask_policy,
+        src_mask=src_mask,
+        dst_mask=dst_mask,
+    )
     matrix = regridder.weights.data
     rows, cols = matrix.coords
     unmapped = np.zeros(matrix.shape[0], dtype=bool)
@@ -308,19 +420,81 @@ def regrid_weights(
     return rows[keep], cols[keep], matrix.data[keep], ~unmapped.reshape(target.shape)
 
 
-def nearest_regrid(values: np.ndarray, source: GeoGrid, target: GeoGrid) -> np.ndarray:
+def nearest_regrid(
+    values: np.ndarray,
+    source: GeoGrid,
+    target: GeoGrid,
+    *,
+    src_mask: np.ndarray | None = None,
+    dst_mask: np.ndarray | None = None,
+) -> np.ndarray:
     """ESMF nearest source to destination; periodic as the source declares; unmapped is NaN."""
-    return regrid_timed("nearest", values, source, target).values
+    return regrid_timed(
+        "nearest", values, source, target, src_mask=src_mask, dst_mask=dst_mask
+    ).values
 
 
-def bilinear_regrid(values: np.ndarray, source: GeoGrid, target: GeoGrid) -> np.ndarray:
+def bilinear_regrid(
+    values: np.ndarray,
+    source: GeoGrid,
+    target: GeoGrid,
+    *,
+    src_mask: np.ndarray | None = None,
+    dst_mask: np.ndarray | None = None,
+) -> np.ndarray:
     """ESMF bilinear with no extrapolation, so the half cell outside the source centres is NaN."""
-    return regrid_timed("bilinear", values, source, target).values
+    return regrid_timed(
+        "bilinear", values, source, target, src_mask=src_mask, dst_mask=dst_mask
+    ).values
 
 
-def conservative_regrid(values: np.ndarray, source: GeoGrid, target: GeoGrid) -> np.ndarray:
-    """ESMF first-order conservative, normalised by covered fraction (``conservative_normed``)."""
-    return regrid_timed("conservative", values, source, target).values
+def patch_regrid(
+    values: np.ndarray,
+    source: GeoGrid,
+    target: GeoGrid,
+    *,
+    src_mask: np.ndarray | None = None,
+    dst_mask: np.ndarray | None = None,
+) -> np.ndarray:
+    """ESMF higher-order patch recovery with no extrapolation; unmapped cells are NaN."""
+    return regrid_timed(
+        "patch", values, source, target, src_mask=src_mask, dst_mask=dst_mask
+    ).values
+
+
+def bicubic_regrid(
+    values: np.ndarray,
+    source: GeoGrid,
+    target: GeoGrid,
+    *,
+    src_mask: np.ndarray | None = None,
+    dst_mask: np.ndarray | None = None,
+) -> np.ndarray:
+    """Alias for ESMF higher-order ``patch`` recovery (``bicubic`` in Wave-1 taxonomy)."""
+    return regrid_timed(
+        "bicubic", values, source, target, src_mask=src_mask, dst_mask=dst_mask
+    ).values
+
+
+def conservative_regrid(
+    values: np.ndarray,
+    source: GeoGrid,
+    target: GeoGrid,
+    *,
+    mask_policy: MaskPolicy = "fracarea",
+    src_mask: np.ndarray | None = None,
+    dst_mask: np.ndarray | None = None,
+) -> np.ndarray:
+    """ESMF first-order conservative under ``FRACAREA`` (default) or ``DESTAREA`` normalization."""
+    return regrid_timed(
+        "conservative",
+        values,
+        source,
+        target,
+        mask_policy=mask_policy,
+        src_mask=src_mask,
+        dst_mask=dst_mask,
+    ).values
 
 
 OPERATORS = {
@@ -329,6 +503,15 @@ OPERATORS = {
     "conservative": conservative_regrid,
 }
 """The Tier B writer's registry shape: method name to ``(values, source, target)``."""
+
+EXTENDED_OPERATORS = {
+    "nearest": nearest_regrid,
+    "bilinear": bilinear_regrid,
+    "patch": patch_regrid,
+    "bicubic": bicubic_regrid,
+    "conservative": conservative_regrid,
+}
+"""Wave-1 operator registry including ESMF higher-order ``patch`` / ``bicubic``."""
 
 
 def engine_versions() -> dict[str, str]:
