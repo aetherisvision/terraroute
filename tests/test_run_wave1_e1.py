@@ -1,0 +1,115 @@
+"""Offline unit tests for scripts/run_wave1_e1.py (Stage E1 Vertex AI runner)."""
+
+from __future__ import annotations
+
+import base64
+import importlib.util
+import io
+import json
+from pathlib import Path
+
+import pytest
+
+_SCRIPT_PATH = Path(__file__).resolve().parents[1] / "scripts" / "run_wave1_e1.py"
+_SPEC = importlib.util.spec_from_file_location("run_wave1_e1", _SCRIPT_PATH)
+assert _SPEC is not None and _SPEC.loader is not None
+run_wave1_e1 = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(run_wave1_e1)
+
+
+class _FakeResponse(io.BytesIO):
+    def __enter__(self) -> _FakeResponse:
+        return self
+
+    def __exit__(self, *args: object) -> None:
+        self.close()
+
+
+def test_parse_gcs_uri() -> None:
+    assert run_wave1_e1.parse_gcs_uri("gs://av-terraroute-wave1-data") == (
+        "av-terraroute-wave1-data",
+        "",
+    )
+    assert run_wave1_e1.parse_gcs_uri("gs://av-terraroute-wave1-data/estates/wave1/mrms/") == (
+        "av-terraroute-wave1-data",
+        "estates/wave1/mrms",
+    )
+    with pytest.raises(ValueError):
+        run_wave1_e1.parse_gcs_uri("https://example.com/bucket")
+
+
+def test_fetch_metadata_token_and_secret() -> None:
+    def fake_token_opener(req, timeout=10.0):
+        assert req.get_header("Metadata-flavor") == "Google"
+        return _FakeResponse(json.dumps({"access_token": "tok-123"}).encode("utf-8"))
+
+    token = run_wave1_e1.fetch_metadata_access_token(opener=fake_token_opener)
+    assert token == "tok-123"
+
+    encoded = base64.b64encode(b"earthdata-secret-val\n").decode("ascii")
+
+    def fake_secret_opener(req, timeout=15.0):
+        assert req.get_header("Authorization") == "Bearer tok-123"
+        assert "aetherisvision-terraroute" in req.full_url
+        return _FakeResponse(json.dumps({"payload": {"data": encoded}}).encode("utf-8"))
+
+    secret = run_wave1_e1.fetch_secret_payload(
+        "aetherisvision-terraroute",
+        "og-source-nasa-earthdata-token",
+        access_token=token,
+        opener=fake_secret_opener,
+    )
+    assert secret == "earthdata-secret-val"
+
+
+def test_upload_directory_enforces_object_cap(tmp_path: Path) -> None:
+    (tmp_path / "a.json").write_text("{}")
+    (tmp_path / "b.parquet").write_bytes(b"PAR1")
+    uploaded_urls: list[str] = []
+
+    def fake_upload_opener(req, timeout=120.0):
+        uploaded_urls.append(req.full_url)
+        return _FakeResponse(b"{}")
+
+    uris = run_wave1_e1.upload_directory_to_gcs(
+        tmp_path,
+        "gs://av-terraroute-wave1-data/estates/wave1/tier-a-v2",
+        access_token="tok-123",
+        opener=fake_upload_opener,
+        max_objects=5,
+    )
+    assert uris == [
+        "gs://av-terraroute-wave1-data/estates/wave1/tier-a-v2/a.json",
+        "gs://av-terraroute-wave1-data/estates/wave1/tier-a-v2/b.parquet",
+    ]
+    assert len(uploaded_urls) == 2
+
+    with pytest.raises(RuntimeError, match="exceeds Wave-1 cap"):
+        run_wave1_e1.upload_directory_to_gcs(
+            tmp_path,
+            "gs://av-terraroute-wave1-data/estates/wave1/tier-a-v2",
+            access_token="tok-123",
+            opener=fake_upload_opener,
+            max_objects=1,
+        )
+
+
+def test_tier_a_v2_cli_smoke_skip_upload(tmp_path: Path) -> None:
+    out_dir = tmp_path / "tier-a-v2"
+    rc = run_wave1_e1.main(
+        [
+            "--regime",
+            "tier-a-v2",
+            "--out-dir",
+            str(out_dir),
+            "--n-cases",
+            "4",
+            "--skip-upload",
+        ]
+    )
+    assert rc == 0
+    summary = json.loads((out_dir / "e1_run_summary.json").read_text())
+    assert summary["regime"] == "tier-a-v2"
+    assert summary["cases_written"] == 4
+    assert len(summary["holdout_wave1_sha256"]) == 64
+    assert (out_dir / "manifest.json").is_file()
