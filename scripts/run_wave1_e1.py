@@ -13,9 +13,12 @@ from __future__ import annotations
 import argparse
 import base64
 import hashlib
+import io
 import json
 import logging
 import os
+import re
+import tarfile
 import time
 import urllib.error
 import urllib.parse
@@ -257,7 +260,7 @@ def run_mrms(
         try:
             batch = cases_for_hour_wave1(guard, ev.window, ev.timestamp, cache_dir)
             active_cases.extend(batch.active_cases)
-            dry_flat_cases.extend(batch.dry_flat_cases)
+            dry_flat_cases.extend(batch.dry_or_flat_cases)
             succeeded += 1
         except Exception as exc:
             skipped += 1
@@ -318,7 +321,7 @@ def run_hrrr(
         try:
             batch = hrrr_cases_for_hour(guard, ev.window, ev.timestamp, cache_dir)
             active_cases.extend(batch.active_cases)
-            dry_flat_cases.extend(batch.dry_flat_cases)
+            dry_flat_cases.extend(batch.dry_or_flat_cases)
             succeeded += 1
         except Exception as exc:
             skipped += 1
@@ -353,6 +356,50 @@ def run_hrrr(
     }
 
 
+_STAGE4_DATE_RE = re.compile(r"st4_conus\.(\d{8})\d{2}\.01h\.grb2$")
+
+
+def make_stage4_tar_opener(
+    cache_dir: Path,
+    *,
+    opener: Callable[..., Any] | None = None,
+) -> Callable[[str], io.BytesIO]:
+    """Fetch NCEP Stage IV daily ``.tar`` bundles from water.noaa.gov and extract CONUS GRIB2."""
+    open_fn = opener or urllib.request.urlopen
+    tar_cache = cache_dir / "stage4_tars"
+    tar_cache.mkdir(parents=True, exist_ok=True)
+
+    def _open(url: str) -> io.BytesIO:
+        match = _STAGE4_DATE_RE.search(url)
+        if not match:
+            with open_fn(url, timeout=60.0) as resp:
+                return io.BytesIO(resp.read())
+        ymd = match.group(1)
+        yyyy, mm, dd = ymd[:4], ymd[4:6], ymd[6:8]
+        tar_path = tar_cache / f"ncep_stage_iv_source_files_{ymd}.tar"
+        if not tar_path.is_file():
+            tar_url = (
+                f"https://water.noaa.gov/resources/downloads/precip/stageIV/"
+                f"{yyyy}/{mm}/{dd}/ncep_stage_iv_source_files_{ymd}.tar"
+            )
+            with open_fn(tar_url, timeout=120.0) as resp:
+                tar_path.write_bytes(resp.read())
+        with tarfile.open(tar_path, "r") as tf:
+            conus_members = [
+                m
+                for m in tf.getmembers()
+                if m.isfile() and "conus" in Path(m.name).name.lower() and m.name.endswith(".grb2")
+            ]
+            if not conus_members:
+                raise RuntimeError(f"No CONUS .grb2 member found in {tar_path.name}")
+            extracted = tf.extractfile(conus_members[0])
+            if extracted is None:
+                raise RuntimeError(f"Failed to extract {conus_members[0].name}")
+            return io.BytesIO(extracted.read())
+
+    return _open
+
+
 def run_stage4(
     guard: Wave1HoldoutGuard,
     out_dir: Path,
@@ -371,15 +418,18 @@ def run_stage4(
         target_events=target_events,
         seed=seed,
     )
+    stage4_opener = make_stage4_tar_opener(cache_dir)
     active_cases = []
     dry_flat_cases = []
     succeeded = 0
     skipped = 0
     for ev in events:
         try:
-            batch = stage4_cases_for_hour(guard, ev.window, ev.timestamp, cache_dir)
+            batch = stage4_cases_for_hour(
+                guard, ev.window, ev.timestamp, cache_dir, opener=stage4_opener
+            )
             active_cases.extend(batch.active_cases)
-            dry_flat_cases.extend(batch.dry_flat_cases)
+            dry_flat_cases.extend(batch.dry_or_flat_cases)
             succeeded += 1
         except Exception as exc:
             skipped += 1
@@ -539,16 +589,29 @@ def main(argv: Sequence[str] | None = None) -> int:
     cache_dir.mkdir(parents=True, exist_ok=True)
 
     access_token: str | None = None
-    if not args.skip_upload or (args.regime == "mur-sst" and not os.environ.get("EARTHDATA_TOKEN")):
+    has_earthdata = bool(
+        os.environ.get("OG_SOURCE_NASA_EARTHDATA_TOKEN") or os.environ.get("EARTHDATA_TOKEN")
+    )
+    if not args.skip_upload or (args.regime == "mur-sst" and not has_earthdata):
         access_token = fetch_metadata_access_token()
 
-    if args.regime == "mur-sst" and not os.environ.get("EARTHDATA_TOKEN"):
+    if args.regime == "mur-sst" and not has_earthdata:
         assert access_token is not None
-        os.environ["EARTHDATA_TOKEN"] = fetch_secret_payload(
+        token_val = fetch_secret_payload(
             args.project,
             DEFAULT_EARTHDATA_SECRET,
             access_token=access_token,
         )
+        os.environ["OG_SOURCE_NASA_EARTHDATA_TOKEN"] = token_val
+        os.environ["EARTHDATA_TOKEN"] = token_val
+    elif args.regime == "mur-sst":
+        token_val = (
+            os.environ.get("OG_SOURCE_NASA_EARTHDATA_TOKEN")
+            or os.environ.get("EARTHDATA_TOKEN")
+            or ""
+        )
+        os.environ["OG_SOURCE_NASA_EARTHDATA_TOKEN"] = token_val
+        os.environ["EARTHDATA_TOKEN"] = token_val
 
     started_at = datetime.now(UTC).isoformat()
     logger.info("Starting Wave-1 E1 regime=%s holdout_sha256=%s", args.regime, holdout_sha256)
