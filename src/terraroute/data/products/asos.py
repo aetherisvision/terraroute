@@ -44,6 +44,14 @@ ASOS_URL_TEMPLATE = (
 
 DEFAULT_MIN_PRECIP_IN = 0.01
 
+NETWORK_ID = "noaa_iem_asos"
+LICENSE_CLASS = "public_domain_federal"
+ZENODO_REDISTRIBUTABLE = True
+PROVENANCE_NOTE = (
+    "Public-domain NOAA/NWS ASOS surface observations accessed via anonymous "
+    "Iowa Environmental Mesonet archive; Zenodo-redistributable."
+)
+
 Opener = Callable[[str], bytes]
 
 
@@ -264,8 +272,12 @@ __all__ = [
     "ASOSFetchError",
     "ASOS_URL_TEMPLATE",
     "DEFAULT_MIN_PRECIP_IN",
+    "LICENSE_CLASS",
+    "NETWORK_ID",
+    "PROVENANCE_NOTE",
     "RETRY_STATUSES",
     "RETRY_WAITS_S",
+    "ZENODO_REDISTRIBUTABLE",
     "build_asos_url",
     "discover_wet_hours",
     "fetch_asos_hourly_precip",
