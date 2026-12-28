@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import base64
+import gzip
 import importlib.util
 import io
 import json
 import tarfile
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -131,15 +133,51 @@ def test_stage4_tar_opener_extracts_conus_grib2(tmp_path: Path) -> None:
         return _FakeResponse(tar_bytes)
 
     opener = run_wave1_e1.make_stage4_tar_opener(tmp_path, opener=fake_opener)
-    stream1 = opener(
+    data1 = opener(
         "https://water.noaa.gov/resources/downloads/precip/stageIV/2024/06/15/st4_conus.2024061512.01h.grb2"
     )
-    assert stream1.read() == payload
+    assert data1 == payload
     # Second call for same day hits local SSD cache (zero extra HTTP download)
-    stream2 = opener(
+    data2 = opener(
         "https://water.noaa.gov/resources/downloads/precip/stageIV/2024/06/15/st4_conus.2024061518.01h.grb2"
     )
-    assert stream2.read() == payload
+    assert data2 == payload
     assert seen_urls == [
         "https://water.noaa.gov/resources/downloads/precip/stageIV/2024/06/15/ncep_stage_iv_source_files_20240615.tar"
     ]
+
+    # Also verify gzipped early-2020 .grb.gz extraction
+    gz_buf = io.BytesIO()
+    gz_payload = gzip.compress(b"GRIB1-EARLY-2020")
+    with tarfile.open(fileobj=gz_buf, mode="w") as tf:
+        info = tarfile.TarInfo(name="ncep_stage_iv_source_files_20200331/conus_20200331_24h.grb.gz")
+        info.size = len(gz_payload)
+        tf.addfile(info, io.BytesIO(gz_payload))
+    gz_opener = run_wave1_e1.make_stage4_tar_opener(
+        tmp_path, opener=lambda url, timeout=120.0: _FakeResponse(gz_buf.getvalue())
+    )
+    assert (
+        gz_opener(
+            "https://water.noaa.gov/resources/downloads/precip/stageIV/2020/03/31/st4_conus.2020033112.01h.grb2"
+        )
+        == b"GRIB1-EARLY-2020"
+    )
+
+
+def test_mur_cmr_opener_selects_exact_day_granule() -> None:
+    cmr_body = json.dumps(
+        {
+            "feed": {
+                "entry": [
+                    {"id": "G1-POCLOUD", "title": "20240615090000-JPL-L4_GHRSST-SSTfnd-MUR"},
+                    {"id": "G2-POCLOUD", "title": "20240616090000-JPL-L4_GHRSST-SSTfnd-MUR"},
+                ]
+            }
+        }
+    ).encode("utf-8")
+    cmr_opener = run_wave1_e1.make_mur_cmr_opener(
+        date(2024, 6, 15),
+        opener=lambda url, timeout=60.0: _FakeResponse(cmr_body),
+    )
+    filtered = json.loads(cmr_opener("https://cmr.earthdata.nasa.gov/search/granules.json"))
+    assert [e["id"] for e in filtered["feed"]["entry"]] == ["G1-POCLOUD"]
