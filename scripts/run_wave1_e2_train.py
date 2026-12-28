@@ -309,6 +309,8 @@ def train_and_validate_regime(
     val_mae = float(np.mean(np.abs(val_y[finite] - q50_mean[finite])))
 
     # Constraint-aware H1 validation comparison (GBDT q50 vs Wave-1 physics rule)
+    # Evaluate strictly on complete configs where both choices have scorable rows
+    # (shifted flux_extensive configs exclude vacuous conservative self-reference rows).
     constraints = PhysicalConstraints()
     val_scored = pd.DataFrame(
         {
@@ -323,12 +325,43 @@ def train_and_validate_regime(
         .first()
     )
     physics_choice = wave1_physics_rule(val_frame, constraints=constraints)
-    gbdt_eval = score_constrained_choice(
-        val_frame, gbdt_choice, outcome=target_col, constraints=constraints
+    present_pairs = set(
+        zip(
+            val_frame.keys["config_id"].to_numpy(),
+            val_frame.inputs["method"].to_numpy(),
+            strict=True,
+        )
     )
-    physics_eval = score_constrained_choice(
-        val_frame, physics_choice, outcome=target_col, constraints=constraints
-    )
+    scorable_configs = [
+        cid
+        for cid in physics_choice.index
+        if (cid, str(physics_choice.loc[cid])) in present_pairs
+        and cid in gbdt_choice.index
+        and (cid, str(gbdt_choice.loc[cid])) in present_pairs
+    ]
+    if scorable_configs:
+        keep_mask = val_frame.keys["config_id"].isin(scorable_configs).to_numpy()
+        h1_frame = type(val_frame)(
+            keys=val_frame.keys.loc[keep_mask].reset_index(drop=True),
+            inputs=val_frame.inputs.loc[keep_mask].reset_index(drop=True),
+            outcomes=val_frame.outcomes.loc[keep_mask].reset_index(drop=True),
+            splits=val_frame.splits,
+        )
+        gbdt_eval = score_constrained_choice(
+            h1_frame,
+            gbdt_choice.loc[scorable_configs],
+            outcome=target_col,
+            constraints=constraints,
+        )
+        physics_eval = score_constrained_choice(
+            h1_frame,
+            physics_choice.loc[scorable_configs],
+            outcome=target_col,
+            constraints=constraints,
+        )
+    else:
+        gbdt_eval = {"n_configs": 0.0}
+        physics_eval = {"n_configs": 0.0}
 
     # Save pickled GBDT ensemble with SHA-256
     gbdt_path = out_dir / "gbdt_quantile_ensemble.pkl"
