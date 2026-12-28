@@ -369,3 +369,94 @@ def test_regrid_weights_are_the_response_to_every_basis_field(engine, method):
         basis.flat[cell] = 1.0
         response = OPERATORS[method](basis, source, target)
         np.testing.assert_array_equal(matrix[mapped.ravel(), cell], response[mapped])
+
+
+def test_patch_and_bicubic_preserve_constants_and_beat_bilinear_on_smooth_sst(engine):
+    assert set(geo.EXTENDED_OPERATORS) == set(geo.EXTENDED_METHODS)
+    source = window(-100.0, -90.0, 30.0, 40.0, 1.0)
+    target = window(-98.0, -92.0, 32.0, 38.0, 0.5)
+    ones = np.ones(source.shape)
+    patch_ones = geo.patch_regrid(ones, source, target)
+    bicubic_ones = geo.bicubic_regrid(ones, source, target)
+    np.testing.assert_allclose(patch_ones, 1.0, rtol=0.0, atol=1e-12)
+    np.testing.assert_array_equal(patch_ones, bicubic_ones)
+    patch_sst = geo.patch_regrid(ones * 295.0, source, target)
+    np.testing.assert_allclose(patch_sst, 295.0, rtol=1e-12, atol=0.0)
+
+    # Smooth quadratic-like SST gradient where higher-order patch beats bilinear.
+    slon, slat = np.meshgrid(np.deg2rad(source.lon_centers), np.deg2rad(source.lat_centers))
+    tlon, tlat = np.meshgrid(np.deg2rad(target.lon_centers), np.deg2rad(target.lat_centers))
+    src_sst = 290.0 + 8.0 * np.cos(4.0 * slat) * np.cos(4.0 * slon)
+    ref_sst = 290.0 + 8.0 * np.cos(4.0 * tlat) * np.cos(4.0 * tlon)
+    rmse_bilin = float(
+        np.sqrt(np.mean((geo.bilinear_regrid(src_sst, source, target) - ref_sst) ** 2))
+    )
+    rmse_patch = float(
+        np.sqrt(np.mean((geo.patch_regrid(src_sst, source, target) - ref_sst) ** 2))
+    )
+    assert rmse_patch < rmse_bilin
+
+
+def test_coastal_mask_fracarea_preserves_constant_sst_and_destarea_conserves_integral(engine):
+    # 1 deg source -> 2 deg padded target with a vertical coastline cutting target column 3 in half.
+    source = window(-100.0, -90.0, 30.0, 40.0, 1.0)
+    target = window(-102.0, -88.0, 28.0, 42.0, 2.0)
+    ocean_mask = np.ones(source.shape, dtype=bool)
+    ocean_mask[:, 5:] = False  # lon >= -95 is land; splits target cell [-96, -94] 50/50.
+
+    sst = np.full(source.shape, 295.0)
+    out_frac = geo.conservative_regrid(
+        sst, source, target, mask_policy="fracarea", src_mask=ocean_mask
+    )
+    out_dest = geo.conservative_regrid(
+        sst, source, target, mask_policy="destarea", src_mask=ocean_mask
+    )
+
+    # FRACAREA preserves constant coastal SST to 1e-12 on every mapped (including partial) cell.
+    mapped_frac = np.isfinite(out_frac)
+    assert mapped_frac.any()
+    np.testing.assert_allclose(out_frac[mapped_frac], 295.0, rtol=0.0, atol=1e-12)
+    # All-land target columns east of -94 stay NaN.
+    assert np.isnan(out_frac[:, 4:]).all()
+
+    # Coastal column 3 ([-96, -94]) is half covered: DESTAREA ~147.5 K, FRACAREA stays 295 K.
+    assert out_frac[2, 3] == pytest.approx(295.0, abs=1e-12)
+    assert out_dest[2, 3] == pytest.approx(147.5, abs=1e-2)
+
+    # DESTAREA conserves the masked integral to machine precision against ESMF cell areas.
+    esmpy = pytest.importorskip("esmpy")
+    grid_s = engine.frontend.ds_to_ESMFgrid(source.to_dataset(mask=ocean_mask), need_bounds=True)[0]
+    grid_d = engine.frontend.ds_to_ESMFgrid(target.to_dataset(), need_bounds=True)[0]
+    field_s = esmpy.Field(grid_s)
+    field_d = esmpy.Field(grid_d)
+    field_s.get_area()
+    field_d.get_area()
+    area_s = field_s.data.T
+    area_d = field_d.data.T
+
+    src_integral = float(np.sum(sst * ocean_mask * area_s))
+    dst_integral_dest = float(np.nansum(out_dest * area_d))
+    dst_integral_frac = float(np.nansum(out_frac * area_d))
+    assert abs(dst_integral_dest - src_integral) / src_integral < 1e-12
+    # FRACAREA inflates the masked integral across partially covered coastal cells.
+    assert abs(dst_integral_frac - src_integral) / src_integral > 0.05
+
+
+def test_dst_mask_and_mask_validation_work_across_methods(engine):
+    source = window(-100.0, -90.0, 30.0, 40.0, 1.0)
+    target = window(-98.0, -92.0, 32.0, 38.0, 2.0)
+    dst_mask = np.ones(target.shape, dtype=bool)
+    dst_mask[0, 0] = False
+    field = np.full(source.shape, 12.5)
+    for method in geo.EXTENDED_METHODS:
+        out = geo.regrid_timed(method, field, source, target, dst_mask=dst_mask).values
+        assert np.isnan(out[0, 0])
+        assert np.isfinite(out[1, 1])
+
+    with pytest.raises(ValueError, match="src_mask"):
+        geo.regrid_timed("conservative", field, source, target, src_mask=np.ones((2, 2)))
+    with pytest.raises(ValueError, match="0/1"):
+        geo.regrid_timed("conservative", field, source, target, src_mask=np.full(source.shape, 2.0))
+    with pytest.raises(ValueError, match="mask_policy"):
+        geo.regrid_timed("conservative", field, source, target, mask_policy="bad")  # type: ignore[arg-type]
+

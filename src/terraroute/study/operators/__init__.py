@@ -1,20 +1,193 @@
-"""Phase 1: library regridding engines on geographic grids.
+"""Library regridding operators on geographic and projected grids (Phase 1 & Wave 1).
 
-The September 2026 operators in ``terraroute.manufactured``
-treat both grids as flat rectangles. This package wraps xESMF and ESMF on
-longitude-latitude grids instead. ESMF computes every weight (nearest source
-to destination, bilinear, first-order conservative with fractional-area
-normalisation); the wrappers only declare policy (periodic longitude,
-unmapped cells as NaN, no extrapolation), cache the weights per grid pair and
-report weight build and apply times separately.
+The September 2026 operators in ``terraroute.manufactured`` treat both grids as
+flat rectangles. This package wraps xESMF/ESMF and pyproj on spherical
+longitude-latitude grids and projected meteorological grids (NOAA HRRR 3 km
+LCC and NCEP Stage IV HRAP Polar Stereographic):
 
 * ``geographic`` - ``GeoGrid`` (cell edges in degrees and a periodic flag),
-  the spherical cell areas, the per-axis and great-circle tie rules for
-  ``nearest_tie_fraction``, the three operators with the Tier B writer's
-  ``(values, source, target)`` signature, and the engine versions recorded in
-  every manifest.
+  spherical cell areas, per-axis and great-circle tie rules for
+  ``nearest_tie_fraction``, ``{nearest, bilinear, patch/bicubic, conservative}``
+  with explicit ``FRACAREA`` / ``DESTAREA`` mask policies and ``src_mask`` /
+  ``dst_mask`` support, weight caching, and engine versions.
+* ``projected`` - ``ProjectedGrid`` for ``pyproj``-backed LCC and Polar
+  Stereographic grids enforcing the NCEP GRIB2 spherical-Earth
+  ``+nadgrids=@null`` datum policy, naive sphere-to-WGS-84 shift detection,
+  and curvilinear ESMF/xESMF regridding.
+* ``vector`` - exact meridian-convergence rotation (``uvRelativeToGrid = 1``),
+  3-D Cartesian tangent-plane transport, deterministic refusal of unrotated
+  scalar averaging, and synthetic pure-zonal / solid-body wind fields.
+* ``diagnostics`` - Vector RMSE, speed bias, circular angular error (masked
+  where speed > 1 m/s), vorticity/divergence RMSE, KE ratio, Jacobian
+  distortion, and ``wall_time_ms`` / ``peak_rss_mb`` telemetry.
 
-The engines are optional imports. The module loads without them and raises
-``EngineUnavailable`` at the first call that needs one, so the locked ``uv``
-environment still imports the package and the engine tests skip there.
+The engines (``xesmf``, ``esmpy``, ``pyproj``) are optional lazy imports. The
+package loads without them and raises ``EngineUnavailable`` on the first call
+that requires one, so the locked ``uv`` environment still imports cleanly.
 """
+
+from terraroute.study.operators.diagnostics import (
+    DEFAULT_ANGLE_SPEED_THRESHOLD_MS,
+    ExecutionTelemetry,
+    JacobianDistortion,
+    VectorDiagnostics,
+    circular_angular_error_deg,
+    compute_vector_diagnostics,
+    current_peak_rss_mb,
+    evaluate_vector_regrid,
+    jacobian_distortion,
+    kinetic_energy_ratio,
+    measure_execution,
+    speed_bias,
+    vector_rmse,
+    vorticity_and_divergence,
+    vorticity_divergence_rmse,
+)
+from terraroute.study.operators.geographic import (
+    EARTH_RADIUS_KM,
+    ESMF_METHODS,
+    EXTENDED_METHODS,
+    EXTENDED_OPERATORS,
+    MASK_POLICIES,
+    METHODS,
+    NEAREST_TIE_REL_TOL,
+    OPERATORS,
+    EngineUnavailable,
+    ExtendedMethod,
+    GeoGrid,
+    MaskPolicy,
+    Method,
+    RegridResult,
+    TieRule,
+    bicubic_regrid,
+    bilinear_regrid,
+    clear_regridder_cache,
+    conservative_regrid,
+    engine_versions,
+    nearest_regrid,
+    nearest_tie_fraction,
+    patch_regrid,
+    regrid_timed,
+    regrid_weights,
+    spherical_cell_areas,
+)
+from terraroute.study.operators.projected import (
+    DEFAULT_DATUM_TOLERANCE_M,
+    HRAP_SPHERE_RADIUS_M,
+    NCEP_SPHERE_RADIUS_M,
+    SPHERE_TO_WGS84_SHIFT_THRESHOLD_M,
+    DatumMismatchError,
+    DatumPolicy,
+    DatumShiftReport,
+    GridLike,
+    ProjectedGrid,
+    ProjectionFamily,
+    check_proj4_datum_policy,
+    clear_projected_regridder_cache,
+    detect_sphere_wgs84_datum_shift,
+    regrid_projected,
+    regrid_projected_timed,
+    regrid_projected_weights,
+    validate_datum_policy,
+)
+from terraroute.study.operators.vector import (
+    UnrotatedVectorError,
+    VectorField,
+    VectorFrame,
+    VectorRegridResult,
+    VectorTransport,
+    cartesian_3d_to_earth,
+    earth_to_cartesian_3d,
+    grid_lon_lat_centers,
+    lcc_meridian_convergence_deg,
+    meridian_convergence_deg,
+    polar_stereographic_meridian_convergence_deg,
+    refuse_unrotated_vector_average,
+    regrid_vector,
+    regrid_vector_timed,
+    rotate_earth_to_grid,
+    rotate_grid_to_earth,
+    scalar_average_vector,
+    synthetic_pure_zonal_wind,
+    synthetic_solid_body_wind,
+)
+
+__all__ = [
+    "DEFAULT_ANGLE_SPEED_THRESHOLD_MS",
+    "DEFAULT_DATUM_TOLERANCE_M",
+    "EARTH_RADIUS_KM",
+    "ESMF_METHODS",
+    "EXTENDED_METHODS",
+    "EXTENDED_OPERATORS",
+    "HRAP_SPHERE_RADIUS_M",
+    "MASK_POLICIES",
+    "METHODS",
+    "NCEP_SPHERE_RADIUS_M",
+    "NEAREST_TIE_REL_TOL",
+    "OPERATORS",
+    "SPHERE_TO_WGS84_SHIFT_THRESHOLD_M",
+    "DatumMismatchError",
+    "DatumPolicy",
+    "DatumShiftReport",
+    "EngineUnavailable",
+    "ExecutionTelemetry",
+    "ExtendedMethod",
+    "GeoGrid",
+    "GridLike",
+    "JacobianDistortion",
+    "MaskPolicy",
+    "Method",
+    "ProjectedGrid",
+    "ProjectionFamily",
+    "RegridResult",
+    "TieRule",
+    "UnrotatedVectorError",
+    "VectorDiagnostics",
+    "VectorField",
+    "VectorFrame",
+    "VectorRegridResult",
+    "VectorTransport",
+    "bicubic_regrid",
+    "bilinear_regrid",
+    "cartesian_3d_to_earth",
+    "check_proj4_datum_policy",
+    "circular_angular_error_deg",
+    "clear_projected_regridder_cache",
+    "clear_regridder_cache",
+    "compute_vector_diagnostics",
+    "conservative_regrid",
+    "current_peak_rss_mb",
+    "detect_sphere_wgs84_datum_shift",
+    "earth_to_cartesian_3d",
+    "engine_versions",
+    "evaluate_vector_regrid",
+    "grid_lon_lat_centers",
+    "jacobian_distortion",
+    "kinetic_energy_ratio",
+    "lcc_meridian_convergence_deg",
+    "measure_execution",
+    "meridian_convergence_deg",
+    "nearest_regrid",
+    "nearest_tie_fraction",
+    "patch_regrid",
+    "polar_stereographic_meridian_convergence_deg",
+    "refuse_unrotated_vector_average",
+    "regrid_projected",
+    "regrid_projected_timed",
+    "regrid_projected_weights",
+    "regrid_timed",
+    "regrid_vector",
+    "regrid_vector_timed",
+    "regrid_weights",
+    "rotate_earth_to_grid",
+    "rotate_grid_to_earth",
+    "scalar_average_vector",
+    "speed_bias",
+    "spherical_cell_areas",
+    "synthetic_pure_zonal_wind",
+    "synthetic_solid_body_wind",
+    "validate_datum_policy",
+    "vector_rmse",
+    "vorticity_and_divergence",
+    "vorticity_divergence_rmse",
+]
