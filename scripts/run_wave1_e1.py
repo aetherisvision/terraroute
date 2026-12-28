@@ -679,9 +679,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     _write_summary(out_dir, summary)
 
     if not args.skip_upload:
-        assert access_token is not None
+        # Always fetch a fresh GCE metadata OAuth2 token right before upload:
+        # long E1 runs (e.g. 20,160 Tier A v2 cases) exceed the 60-minute token TTL.
+        upload_token = fetch_metadata_access_token()
         gcs_prefix = f"{args.gcs_bucket.rstrip('/')}/estates/wave1/{args.regime}"
-        uploaded = upload_directory_to_gcs(out_dir, gcs_prefix, access_token=access_token)
+        uploaded = upload_directory_to_gcs(out_dir, gcs_prefix, access_token=upload_token)
         summary["gcs_prefix"] = gcs_prefix
         summary["uploaded_objects"] = len(uploaded)
         _write_summary(out_dir, summary)
@@ -691,7 +693,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             out_dir / "e1_run_summary.json",
             bucket,
             f"{prefix}/e1_run_summary.json",
-            access_token=access_token,
+            access_token=upload_token,
         )
         logger.info("Uploaded %d objects to %s", len(uploaded), gcs_prefix)
 

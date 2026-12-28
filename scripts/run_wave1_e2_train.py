@@ -35,6 +35,7 @@ from terraroute.study.baselines.cnn import CnnModel
 from terraroute.study.baselines.gradient_boosting import QuantileBoostedModel
 from terraroute.study.baselines.physics_rule import (
     PhysicalConstraints,
+    admissible_row_mask,
     score_constrained_choice,
     wave1_physics_rule,
 )
@@ -309,14 +310,16 @@ def train_and_validate_regime(
     val_mae = float(np.mean(np.abs(val_y[finite] - q50_mean[finite])))
 
     # Constraint-aware H1 validation comparison (GBDT q50 vs Wave-1 physics rule)
-    # Evaluate strictly on complete configs where both choices have scorable rows
-    # (shifted flux_extensive configs exclude vacuous conservative self-reference rows).
+    # Apply physical admissibility mask before picking argmin q50 so GBDT never
+    # routes to physically forbidden operators (e.g. non-conservative on flux_extensive).
     constraints = PhysicalConstraints()
+    admissible = admissible_row_mask(val_frame, constraints=constraints).to_numpy(dtype=bool)
+    penalized_q50 = np.where(admissible, q50_mean, np.inf)
     val_scored = pd.DataFrame(
         {
             "config_id": val_frame.keys["config_id"].to_numpy(),
             "method": val_frame.inputs["method"].to_numpy(),
-            "_pred_gbdt_q50": q50_mean,
+            "_pred_gbdt_q50": penalized_q50,
         }
     )
     gbdt_choice = (
@@ -555,9 +558,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
 
     if not args.skip_upload:
-        assert access_token is not None
+        # Always refresh metadata OAuth2 token right before upload (60-minute TTL).
+        upload_token = fetch_metadata_access_token()
         gcs_models = f"{args.gcs_bucket.rstrip('/')}/models/wave1/{args.regime}"
-        uploaded = upload_directory_to_gcs(out_dir, gcs_models, access_token=access_token)
+        uploaded = upload_directory_to_gcs(out_dir, gcs_models, access_token=upload_token)
         report["gcs_models_prefix"] = gcs_models
         report["uploaded_objects"] = len(uploaded)
         (out_dir / "e2_validation_report.json").write_text(
@@ -568,7 +572,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             out_dir / "e2_validation_report.json",
             bucket,
             f"{prefix}/e2_validation_report.json",
-            access_token=access_token,
+            access_token=upload_token,
         )
         logger.info("Uploaded %d model/validation artifacts to %s", len(uploaded), gcs_models)
 
