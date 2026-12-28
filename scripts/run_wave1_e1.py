@@ -558,7 +558,7 @@ def run_mur_sst(
         "window_days_succeeded": succeeded,
         "window_days_skipped": skipped,
         "cases_written": len(all_cases),
-        "total_objects": export.object_count,
+        "total_objects": export.n_objects,
     }
 
 
