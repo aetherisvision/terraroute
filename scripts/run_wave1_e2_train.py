@@ -51,6 +51,14 @@ from terraroute.study.features.frame import (
 logger = logging.getLogger("terraroute.e2")
 
 DEFAULT_BUCKET = "gs://av-terraroute-wave1-data"
+DEFAULT_REGIMES: tuple[str, ...] = (
+    "tier-a-v2",
+    "mrms",
+    "hrrr",
+    "stage4",
+    "mur-sst",
+    "satellite-swath",
+)
 _METADATA_TOKEN_URL = (
     "http://metadata.google.internal/computeMetadata/v1/instance/"
     "service-accounts/default/token"
@@ -489,7 +497,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--regime",
         required=True,
-        choices=("tier-a-v2", "mrms", "hrrr", "stage4", "mur-sst"),
+        choices=DEFAULT_REGIMES,
         help="Wave-1 regime to train and validate.",
     )
     parser.add_argument(

@@ -81,7 +81,14 @@ Note on publication scope: TerraRoute's primary publication venue is AMS *AIES*,
 
 ---
 
-## 5. Verification Traceability
+## 5. Offline Satellite-Swath Benchmark Estate (`satellite-swath`)
+
+`src/terraroute/study/estates/satellite_swath.py::generate_satellite_swath_cases` and `src/terraroute/study/estates/satellite_swath.py::write_satellite_swath_estate` package these GOES-18/19 ABI and VIIRS swath operators into a deterministic, sharded Schema `0.8` estate (`< 500` GCS objects) with family-disjoint `train` (`128`), `validation` (`44`), `calibration` (`44`), and held-out `test` (`40`) splits (`src/terraroute/study/estates/satellite_swath.py::allocate_satellite_splits`), recording VZA, limb area stretch, cloud-top parallax shift, occlusion-fold fraction, bowtie fraction, and off-nadir widening ratio as pre-execution case attributes.
+
+---
+
+## 6. Verification Traceability
 
 - `tests/test_operators_satellite.py` verifies GOES-18/19 ABI nadir identity, forward/inverse round-trip ($< 10^{-10}\ \mathrm{rad}$), off-disk space masking, back-of-Earth occlusion, limb VZA/elongation divergence, `vza_max_deg` filtering, VIIRS off-nadir widening and bowtie overlap, antimeridian spacing safety, constant/smooth swath resampling, and unified `regrid_satellite` workflows on `GeoGrid` and `ProjectedGrid`.
 - `tests/test_operators_parallax.py` verifies zero-height identity, nadir zero-shift identity, southward/sub-satellite shift direction and $z_{\mathrm{ct}} \tan(\mathrm{VZA})$ magnitude scaling, occlusion-fold risk detection under steep cloud-top height gradients, off-disk `NaN` propagation, and GOES brightness-temperature centroid shift under `apply_parallax_shift_to_grid`.
+- `tests/test_estates_satellite_swath.py` verifies deterministic `satellite-swath` Schema `0.8` sharded estate generation, split disjointness, and `>= 40` validation/calibration/test family counts.

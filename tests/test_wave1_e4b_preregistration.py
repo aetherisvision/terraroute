@@ -403,3 +403,108 @@ def test_gcs_report_fetch_integration_via_injected_opener(tmp_path: Path) -> Non
     )
     assert doc.validation_gate.stage == "E4b"
     assert preregistration.load_frozen_wave1_preregistration(out_dir) == doc
+
+
+def test_e4b_freeze_includes_satellite_swath_regime_cleanly(tmp_path: Path) -> None:
+    """Integration: Stage E4b freezes all 5 E0 products plus satellite_swath when staged."""
+    freezer = _load_freezer_module()
+    assert "satellite-swath" in freezer.DEFAULT_REGIMES
+    estates_dir, models_dir, manifest_hashes = _stage_synthetic_e1_and_e2_artifacts(tmp_path)
+
+    # Add synthetic satellite-swath estate & model artifacts with >= 40 calibration families.
+    sat_est = estates_dir / "satellite-swath"
+    sat_mod = models_dir / "satellite-swath"
+    sat_est.mkdir(parents=True, exist_ok=True)
+    sat_mod.mkdir(parents=True, exist_ok=True)
+    sat_manifest = sat_est / "manifest.json"
+    sat_manifest.write_text(
+        json.dumps(
+            {
+                "sweep_id": "wave1-satellite-swath",
+                "schema_version": "0.8",
+                "n_configs": 256,
+                "n_methods": 3,
+                "n_label_rows": 768,
+            },
+            sort_keys=True,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    sat_sha = hashlib.sha256(sat_manifest.read_bytes()).hexdigest()
+    manifest_hashes["satellite_swath"] = sat_sha
+
+    split_lines = ["config_id,family_key,split"]
+    for idx in range(44):
+        split_lines.append(f"sat-cal-{idx:03d},sat-cal-fam-{idx:03d},calibration")
+    (sat_est / "split_assignments.csv").write_text("\n".join(split_lines) + "\n", encoding="utf-8")
+
+    gbdt_bytes = b"gbdt-ensemble-satellite-swath"
+    (sat_mod / "gbdt_quantile_ensemble.pkl").write_bytes(gbdt_bytes)
+    gbdt_sha = hashlib.sha256(gbdt_bytes).hexdigest()
+
+    env_path = sat_mod / "h4_envelope.json"
+    env_path.write_text(
+        json.dumps(
+            {"schema_version": "terraroute-h4-envelope/1", "regime": "satellite-swath"},
+            sort_keys=True,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    env_sha = hashlib.sha256(env_path.read_bytes()).hexdigest()
+
+    sat_report = {
+        "regime": "satellite-swath",
+        "outcome": "nrmse",
+        "train_rows": 384,
+        "validation_rows": 132,
+        "train_families": 128,
+        "validation_families": 44,
+        "calibration_families": 44,
+        "estate_manifest_sha256": sat_sha,
+        "started_at_utc": "2026-12-29T18:00:00+00:00",
+        "finished_at_utc": "2026-12-29T18:10:00+00:00",
+        "gbdt": {
+            "artifact": "gbdt_quantile_ensemble.pkl",
+            "sha256": gbdt_sha,
+            "seeds": [0, 1, 2],
+            "max_iter": 200,
+            "val_mae": 0.025,
+            "val_mean_q10": 0.03,
+            "val_mean_q50": 0.09,
+            "val_mean_q90": 0.14,
+            "val_pinball_50": 0.012,
+            "val_pinball_90": 0.008,
+            "val_raw_coverage_90": 0.90,
+            "constrained_h1_eval": {"mean_nrmse": 0.05, "mean_regret": 0.0002},
+        },
+        "h4_envelope": {
+            "artifact": "h4_envelope.json",
+            "sha256": env_sha,
+            "min_calibration_families": 30,
+        },
+        "recommended_e4b_nrmse_tolerances": [0.04, 0.12, 0.25],
+    }
+    (sat_mod / "e2_validation_report.json").write_text(
+        json.dumps(sat_report, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+
+    out_dir = tmp_path / "prereg_with_sat"
+    doc = freezer.assemble_and_freeze_e4b(
+        holdout_dir=HOLDOUT_DIR,
+        out_dir=out_dir,
+        local_estates_dir=estates_dir,
+        local_models_dir=models_dir,
+        regimes=freezer.DEFAULT_REGIMES,
+        prepared=None,
+    )
+    estates_frozen = [pin.estate for pin in doc.estates]
+    assert "satellite_swath" in estates_frozen
+    assert len(estates_frozen) == 6
+    preregistration.cross_check_wave1(
+        doc,
+        holdout_dir=HOLDOUT_DIR,
+        estates_hashes=manifest_hashes,
+        models_dir=models_dir,
+    )

@@ -121,6 +121,18 @@ def family(product: str, region: str, timestamp: datetime) -> str:
     return f"{product}-{region}-{season(timestamp.month)}-{timestamp.year}"
 
 
+def wave1_monthly_family(product: str, region: str, timestamp: datetime) -> str:
+    """Wave-1 monthly family key ``<product>-<region>-<YYYY>-<MM>``.
+
+    Groups all events within the same spatial development block and calendar
+    month into one independent cluster (preserving synoptic decorrelation across
+    months while guaranteeing ``>= 30`` validation and calibration families
+    across 2020-2025 estates).
+    """
+    utc_time = timestamp.astimezone(UTC) if timestamp.tzinfo is not None else timestamp
+    return f"{product}-{region}-{utc_time.year}-{utc_time.month:02d}"
+
+
 def _utc(day: date, *, end: bool = False) -> datetime:
     return datetime.combine(day, time.max if end else time.min, tzinfo=UTC)
 
@@ -321,7 +333,7 @@ def cases_for_hour_wave1(
         variable=str(field.name),
         identity=url,
         geometries=geometries,
-        family=family(PRODUCT, window.region, hour),
+        family=wave1_monthly_family(PRODUCT, window.region, hour),
         semantics="flux_extensive",
     )
 

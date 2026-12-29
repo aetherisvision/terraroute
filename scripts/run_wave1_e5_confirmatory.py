@@ -95,6 +95,14 @@ DEFAULT_HOLDOUT_DIR = Path("data/holdout")
 DEFAULT_ESTATES_GCS_PREFIX = "gs://av-terraroute-wave1-data/estates/wave1"
 DEFAULT_MODELS_GCS_PREFIX = "gs://av-terraroute-wave1-data/models/wave1"
 DEFAULT_OUTPUT_GCS_PREFIX = "gs://av-terraroute-wave1-confirmatory/wave1"
+DEFAULT_REGIMES: tuple[str, ...] = (
+    "tier-a-v2",
+    "mrms",
+    "stage4",
+    "hrrr",
+    "mur-sst",
+    "satellite-swath",
+)
 DEFAULT_OUT_DIR = Path("/tmp/terraroute-e5-confirmatory")
 DEFAULT_LOG_MAX_BYTES = 5 * 1024 * 1024
 DEFAULT_LOG_BACKUP_COUNT = 3

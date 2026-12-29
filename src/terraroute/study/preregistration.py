@@ -41,7 +41,6 @@ from terraroute.study.features.frame import SPLIT_FRACTIONS, SPLIT_SALT
 from terraroute.study.holdout import load_chain
 from terraroute.study.holdout_wave1 import (
     WAVE1_PRODUCTS,
-    Wave1Product,
     load_frozen_wave1,
 )
 
@@ -507,7 +506,16 @@ WAVE1_FILE_NAME = "wave1_aies_preregistration.json"
 WAVE1_HASH_NAME = WAVE1_FILE_NAME + ".sha256"
 WAVE1_HYPOTHESES: tuple[str, ...] = ("H1", "H2", "H3", "H4", "H6a")
 WAVE1_MIN_CALIBRATION_FAMILIES = 30
+WAVE1_SYNTHETIC_EXTENDED_ESTATES: tuple[str, ...] = ("satellite_swath",)
 
+Wave1PreregEstate = Literal[
+    "tier_a_v2",
+    "mrms",
+    "stage4",
+    "hrrr",
+    "mur_sst",
+    "satellite_swath",
+]
 Wave1HypothesisId = Literal["H1", "H2", "H3", "H4", "H6a"]
 Wave1Stage = Literal["E0", "E1", "E2", "E3", "E4a", "E4b"]
 Wave1ValidationStatus = Literal["pending", "in_progress", "completed"]
@@ -552,7 +560,7 @@ class ValidationGate(_Part):
 class Wave1EstatePin(_Part):
     """SHA-256 lock and pre-execution validation scale for one Wave-1 estate."""
 
-    estate: Wave1Product
+    estate: Wave1PreregEstate
     sha256: str = _Sha256
     validation_scale: float = Field(gt=0.0)
     validation_scale_name: str = _Text
@@ -572,7 +580,7 @@ class Wave1Hypothesis(_Part):
 class Wave1ToleranceLevels(_Part):
     """Pre-execution scale-normalized NRMSE or physical tolerances for one estate."""
 
-    estate: Wave1Product
+    estate: Wave1PreregEstate
     outcome: str = _Text
     scale_normalized: bool
     normalization_basis: str = _Text
@@ -642,7 +650,7 @@ class Wave1ConfirmatoryTests(_Part):
     h1_min_effect: float = Field(ge=0.0)
     h2_unit: Literal["event", "family"]
     h3_levels: Literal["every_non_vacuous"]
-    h1_rungs: dict[Wave1Product, str]
+    h1_rungs: dict[Wave1PreregEstate, str]
 
     @model_validator(mode="after")
     def _family_ordered(self) -> Wave1ConfirmatoryTests:
@@ -941,7 +949,7 @@ def cross_check_wave1(
     """Refuse a Wave-1 E4b preregistration that disagrees with frozen E0 or artifacts."""
     manifest = load_frozen_wave1(holdout_dir)
     declared_estates = {pin.estate for pin in document.estates}
-    allowed_products = set(manifest.products)
+    allowed_products = set(manifest.products) | set(WAVE1_SYNTHETIC_EXTENDED_ESTATES)
     scores = document.scores
     named_scores = {scores.primary, scores.secondary, scores.comparison}
     named_scores |= {estate.chosen for estate in scores.per_estate}
@@ -1053,6 +1061,7 @@ __all__ = [
     "WAVE1_HYPOTHESES",
     "WAVE1_MIN_CALIBRATION_FAMILIES",
     "WAVE1_SCHEMA",
+    "WAVE1_SYNTHETIC_EXTENDED_ESTATES",
     "ConfirmatoryTests",
     "Preregistration",
     "PreregistrationError",
@@ -1063,6 +1072,7 @@ __all__ = [
     "Wave1EnvelopeSpec",
     "Wave1EstatePin",
     "Wave1Hypothesis",
+    "Wave1PreregEstate",
     "Wave1Preregistration",
     "Wave1ToleranceLevels",
     "build_wave1_preregistration",

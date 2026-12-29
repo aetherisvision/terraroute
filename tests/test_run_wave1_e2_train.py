@@ -8,6 +8,10 @@ import json
 from pathlib import Path
 
 from terraroute.study.estates.hrrr_stage4_cases import write_wave1_sharded_estate
+from terraroute.study.estates.satellite_swath import (
+    generate_satellite_swath_cases,
+    write_satellite_swath_estate,
+)
 from terraroute.study.estates.tier_a_spectral import TierAV2Generator
 from terraroute.study.holdout_wave1 import Wave1HoldoutGuard, load_frozen_wave1
 
@@ -91,3 +95,31 @@ def test_end_to_end_e2_train_and_h4_envelope_offline(tmp_path: Path) -> None:
     assert len(report["recommended_e4b_nrmse_tolerances"]) >= 1
     assert (out_dir / "gbdt_quantile_ensemble.pkl").is_file()
     assert (out_dir / "h4_envelope.json").is_file()
+
+
+def test_satellite_swath_e2_train_and_h4_envelope_offline(tmp_path: Path) -> None:
+    assert "satellite-swath" in run_e2.DEFAULT_REGIMES
+    cases, split_df = generate_satellite_swath_cases(24, seed=20261228)
+    estate_dir = tmp_path / "sat_estate"
+    write_satellite_swath_estate(estate_dir, cases, split_df, seed=20261228, cases_per_shard=12)
+    out_dir = tmp_path / "sat_models"
+    rc = run_e2.main(
+        [
+            "--regime",
+            "satellite-swath",
+            "--local-estate-dir",
+            str(estate_dir),
+            "--out-dir",
+            str(out_dir),
+            "--max-iter",
+            "15",
+            "--skip-upload",
+        ]
+    )
+    assert rc == 0
+    report = json.loads((out_dir / "e2_validation_report.json").read_text())
+    assert report["regime"] == "satellite-swath"
+    assert report["train_rows"] > 0
+    assert report["validation_rows"] > 0
+    assert len(report["gbdt"]["sha256"]) == 64
+    assert len(report["h4_envelope"]["sha256"]) == 64

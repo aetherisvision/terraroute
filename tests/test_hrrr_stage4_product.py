@@ -460,8 +460,8 @@ def test_stratified_multi_year_synoptic_selection_honors_wave1_guard():
         guard.check_window(ev.window, product="hrrr")
         guard.check_time("hrrr", ev.timestamp)
 
-    # Wave-1 event count bounds [200, 400] enforced by default.
-    with pytest.raises(ValueError, match="200, 400"):
+    # Wave-1 event count bounds [200, 500] enforced by default.
+    with pytest.raises(ValueError, match="200, 500"):
         select_wave1_synoptic_events(guard, "stage4", target_events=50)
 
     # Deferred Wave-2 product refused fail-closed.
