@@ -198,10 +198,12 @@ def upload_directory_to_gcs(
 
 
 def _sha256_file(path: Path) -> str:
+    """Return the lowercase hexadecimal SHA-256 digest of ``path``."""
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def _write_summary(out_dir: Path, summary: dict[str, Any]) -> Path:
+    """Write ``summary`` as canonical indented JSON under ``out_dir/e1_run_summary.json``."""
     summary_path = out_dir / "e1_run_summary.json"
     summary_path.write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n")
     return summary_path
@@ -370,6 +372,7 @@ def make_stage4_tar_opener(
     tar_cache.mkdir(parents=True, exist_ok=True)
 
     def _open(url: str) -> bytes:
+        """Download or read cached Stage IV daily tar bundle and return CONUS GRIB bytes."""
         match = _STAGE4_DATE_RE.search(url)
         if not match:
             with open_fn(url, timeout=60.0) as resp:
@@ -489,6 +492,7 @@ def make_mur_cmr_opener(
     day_prefix = day.strftime("%Y%m%d")
 
     def _open(url: str) -> bytes:
+        """Fetch CMR feed JSON and disambiguate to the unique granule prefixed by ``day``."""
         with open_fn(url, timeout=60.0) as resp:
             raw = resp.read()
         payload = json.loads(raw.decode("utf-8"))
@@ -563,6 +567,7 @@ def run_mur_sst(
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Construct the CLI argument parser for the Stage E1 estate runner."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--regime",
@@ -611,6 +616,14 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """Execute a Wave-1 Stage E1 estate build and optional GCS upload.
+
+    Args:
+        argv: Optional CLI argument list; defaults to ``sys.argv[1:]`` when ``None``.
+
+    Returns:
+        Process exit code (``0`` on success).
+    """
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",

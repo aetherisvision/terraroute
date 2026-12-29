@@ -8,7 +8,7 @@ This repository holds the standalone public open-source TerraRoute package, froz
 
 ## Next Plans: Taking TerraRoute to Omni-Parity, Publication & Engine Integration
 
-Before wiring a pinned `terraroute v1.0` release into downstream regridding engines such as Aetheris Vision's Omni Gridder, we are expanding TerraRoute along an **Omni-Parity Zenith Roadmap** (see [`PROJECT_OVERVIEW.md`](PROJECT_OVERVIEW.md) / [`TerraRoute_Project_Overview.pdf`](TerraRoute_Project_Overview.pdf) for the visual guide & checklist, and [`docs/ZENITH_ROADMAP.md`](docs/ZENITH_ROADMAP.md) for the full technical specification). Wave 1 (AMS *AIES*) covers **10 hardened active issues (`#8`–`#10`, `#12`–`#17`, `#19`)** across a focused 4-regime core; satellite parallax (`#11`) and lifecycle MLOps (`#18`) are deferred cleanly to Wave 2 (*GMD*). CI and heavy experiments run on isolated Google Cloud Build and Vertex AI Spot compute in `aetherisvision-terraroute`.
+Before wiring a pinned `terraroute v1.0` release into downstream regridding engines such as Aetheris Vision's Omni Gridder, we are expanding TerraRoute along an **Omni-Parity Zenith Roadmap** (see [`PROJECT_OVERVIEW.md`](PROJECT_OVERVIEW.md) / [`TerraRoute_Project_Overview.pdf`](TerraRoute_Project_Overview.pdf) for the visual guide & checklist, and [`docs/ZENITH_ROADMAP.md`](docs/ZENITH_ROADMAP.md) for the full technical specification). The unified **AMS *AIES*** experiment & publication folds all Omni-Parity milestones together: the 4-regime core (`#8`–`#10`, `#12`–`#17`, `#19`) plus satellite GEO/LEO parallax (`#11`), `terraroute.lifecycle` MLOps (`#18`), full 6-class Omni-Parity, blind CERFACS/MIRA benchmarks (**H6b**), and the `terraroute.advisor.v1` seam. CI and heavy experiments run on isolated Google Cloud Build and Vertex AI Spot compute in `aetherisvision-terraroute`.
 
 ### 1. Confirmatory Hypothesis Zenith (H1–H6 on a Fresh Held-Out Set)
 
@@ -29,11 +29,10 @@ All expansion experiments freeze a **fresh append-only held-out manifest** first
 - **Metric-Unit Pre-Execution Features & Weight Diagnostics:** Replace degree-scalar grid features with 4-block metric-unit features (`ds_km` quantiles, anisotropy, viewing zenith/parallax risk, texture/spectral slope, and exact Ullrich & Taylor weight diagnostics) under strict MIT/GPL dependency isolation.
 - **Data Store, Model Drift & Retraining Lifecycle (`terraroute-lifecycle`):** Append-only SHA-256 Parquet snapshot store with `HoldoutGuard` protection and `gs://` sync, two-stream covariate/conformal/ledger drift monitor, shadow/champion/rollback model registry, and automated retraining harness supporting live data updates during training.
 
-### 3. Three-Wave Publication Split & Engine Integration Seam (`terraroute.advisor.v1`)
+### 3. Unified AMS *AIES* Publication Scope & Engine Integration Seam (`terraroute.advisor.v1`)
 
-1. **Wave 1 — Paper 1 (AMS *Artificial Intelligence for the Earth Systems*, AIES):** Focused 4-regime core (`Tier A v2` analytic truth, `MRMS` + `NCEP Stage IV` Polar Stereo precip, `NOAA HRRR` 3 km LCC 10-m Earth-rotated winds `uvRelativeToGrid = 1` + `DSWRF`, and `JPL MUR SST v4.1` coastal `FRACAREA`/`DESTAREA`), covering **coarsening (`2x, 4x, 8x`) and refinement** across `{nearest, bilinear, bicubic/patch, conservative}`, constraint-aware H1 regret, split family-level CQR + LTT/RCPS selective risk (**H3**), Ledoit-Wolf Mahalanobis + ensemble-spread H4 OOD gating (**H4**), and public-domain federal sensitivity checks (`USDA ARS Micronets`, `NOAA USCRN`, `NOAA SURFRAD`).
-2. **Wave 2 — Paper 2 (EGU *Geoscientific Model Development*, GMD, *TerraRoute v1.0* + Zenodo DOI):** Full six-class MIT-licensed software, ~22 horizontal/scattered operators, `GOES-18/19 ABI` + parallax / `VIIRS` swaths (`#11`), `CCMP V3.1`, `CERES SYN1deg`, `terraroute.lifecycle` (`#18`), weight-matrix diagnostics, blind **CERFACS/MIRA** benchmarks (**H6b**), latency/RAM profiling, and the engine-agnostic **`terraroute.advisor.v1`** ranking + immutable forecast-before-score ledger seam (advisor ranks risk; downstream host engine registries retain execution licensing authority).
-3. **Wave 3 — *TerraRoute v2.0* (Post-GMD 4D Horizon):** Vertical column remapping, temporal axis resampling/aggregation, and multi-satellite GEO/LEO compositing + parallax uncertainty fusion.
+1. **Unified AMS *AIES* Publication (*TerraRoute v1.0* + Zenodo DOI):** Combines the 4-regime core (`Tier A v2` analytic truth, `MRMS` + `NCEP Stage IV` Polar Stereo precip, `NOAA HRRR` 3 km LCC 10-m Earth-rotated winds `uvRelativeToGrid = 1` + `DSWRF`, and `JPL MUR SST v4.1` coastal `FRACAREA`/`DESTAREA`) together with full six-class MIT-licensed Omni-Parity (~22 horizontal/scattered operators), `GOES-18/19 ABI` + parallax / `VIIRS` swaths (`#11`), `CCMP V3.1`, `CERES SYN1deg`, `terraroute.lifecycle` (`#18`), weight-matrix diagnostics, constraint-aware H1 regret, split family-level CQR + LTT/RCPS selective risk (**H3**), Ledoit-Wolf Mahalanobis + ensemble-spread H4 OOD gating (**H4**), public-domain federal sensitivity checks (`USDA ARS Micronets`, `NOAA USCRN`, `NOAA SURFRAD`), blind **CERFACS/MIRA** benchmarks (**H6b**), latency/RAM profiling, and the engine-agnostic **`terraroute.advisor.v1`** ranking + immutable forecast-before-score ledger seam (advisor ranks risk; downstream host engine registries retain execution licensing authority).
+2. **Post-v1.0 Horizon (*TerraRoute v2.0* 4D Extension):** Vertical column remapping, temporal axis resampling/aggregation, and multi-satellite GEO/LEO compositing + parallax uncertainty fusion.
 
 ### 4. Agent-Fleet Readiness (Pre-Issue Blueprint)
 
@@ -57,7 +56,7 @@ flowchart LR
     LEDGER -.->|"Brier / coverage drift check"| CAL
 ```
 
-- **Status:** The engine-agnostic `terraroute.advisor.v1` package module and lifecycle drift monitor are Wave 2 (*GMD*) deliverables; current Wave 1 (*AIES*) work focuses on the 4-regime scientific core and calibrated risk methodology.
+- **Status:** The engine-agnostic `terraroute.advisor.v1` package module, satellite GEO/LEO parallax (`#11`), and `terraroute.lifecycle` drift monitor (`#18`) are folded directly into the unified AMS *AIES* (*TerraRoute v1.0*) publication scope alongside the 4-regime scientific core.
 - **Details:** See [`docs/ARCHITECTURE.md#ecosystem-integration-seam-terrarouteadvisorv1`](docs/ARCHITECTURE.md#ecosystem-integration-seam-terrarouteadvisorv1) and [`docs/ZENITH_ROADMAP.md`](docs/ZENITH_ROADMAP.md).
 
 ---

@@ -234,10 +234,12 @@ def upload_directory_to_gcs(
 
 
 def _sha256_file(path: Path) -> str:
+    """Return the lowercase hexadecimal SHA-256 digest of ``path``."""
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def _active_outcome_column(outcomes: pd.DataFrame, preferred: str) -> str:
+    """Select ``preferred`` outcome column when populated, otherwise fall back to ``rmse``."""
     if preferred in outcomes.columns and outcomes[preferred].notna().any():
         return preferred
     if "rmse" in outcomes.columns and outcomes["rmse"].notna().any():
@@ -482,6 +484,7 @@ def train_and_validate_regime(
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Construct the CLI argument parser for the Stage E2-E4a training runner."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--regime",
@@ -515,6 +518,14 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """Execute Stage E2-E4a training, validation scoring, H4 calibration, and upload.
+
+    Args:
+        argv: Optional CLI argument list; defaults to ``sys.argv[1:]`` when ``None``.
+
+    Returns:
+        Process exit code (``0`` on success).
+    """
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
