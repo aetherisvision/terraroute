@@ -627,3 +627,52 @@ def test_refuses_split_leakage_if_test_family_overlaps_train_or_calibration(
             out_dir=tmp_path / "e5_overlap_out",
             skip_upload=True,
         )
+
+
+def test_e5_confirmatory_supports_satellite_swath_regime(tmp_path: Path) -> None:
+    """Integration: Stage E5 evaluates satellite_swath when pinned in frozen preregistration."""
+    e2 = _load_script("run_wave1_e2_train", E2_SCRIPT)
+    e4b = _load_script("freeze_wave1_e4b_preregistration", E4B_SCRIPT)
+    e5 = _load_script("run_wave1_e5_confirmatory", E5_SCRIPT)
+    assert "satellite-swath" in e5.DEFAULT_REGIMES
+
+    holdout_dir = tmp_path / "holdout"
+    _freeze_single_product_e0_holdout(holdout_dir, product="tier_a_v2")
+    estates_dir = tmp_path / "estates"
+    models_dir = tmp_path / "models"
+    _write_synthetic_schema08_estate(estates_dir / "tier-a-v2", estate="tier_a_v2", seed=101)
+    _write_synthetic_schema08_estate(
+        estates_dir / "satellite-swath", estate="satellite_swath", seed=202
+    )
+
+    for slug in ("tier-a-v2", "satellite-swath"):
+        e2.train_and_validate_regime(
+            slug,
+            estates_dir / slug,
+            models_dir / slug,
+            outcome="nrmse",
+            seeds=(0, 1, 2),
+            max_iter=20,
+        )
+
+    prereg_dir = tmp_path / "prereg"
+    doc = e4b.assemble_and_freeze_e4b(
+        holdout_dir=holdout_dir,
+        out_dir=prereg_dir,
+        local_estates_dir=estates_dir,
+        local_models_dir=models_dir,
+        regimes=("tier-a-v2", "satellite-swath"),
+    )
+    out_dir = tmp_path / "e5_sat_out"
+    written = e5.run_stage_e5_confirmatory(
+        preregistration_path=prereg_dir / "wave1_aies_preregistration.json",
+        expected_preregistration_sha256=doc.sha256(),
+        holdout_dir=holdout_dir,
+        local_estates_dir=estates_dir,
+        local_models_dir=models_dir,
+        out_dir=out_dir,
+        skip_upload=True,
+    )
+    record = json.loads(written.read_text(encoding="utf-8"))
+    assert record["estates"] == ["tier_a_v2", "satellite_swath"]
+    assert "satellite_swath" in record["calibration_audit"]

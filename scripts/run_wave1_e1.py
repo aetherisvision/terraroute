@@ -43,6 +43,11 @@ from terraroute.study.estates.mur_sst_cases import (
     cases_for_day as mur_sst_cases_for_day,
 )
 from terraroute.study.estates.mur_sst_cases import write_mur_sst_estate
+from terraroute.study.estates.satellite_swath import (
+    DEFAULT_N_SATELLITE_CASES,
+    generate_satellite_swath_cases,
+    write_satellite_swath_estate,
+)
 from terraroute.study.estates.tier_a_spectral import TierAV2Generator
 from terraroute.study.holdout_wave1 import Wave1HoldoutGuard, load_frozen_wave1
 
@@ -52,6 +57,17 @@ DEFAULT_PROJECT = "aetherisvision-terraroute"
 DEFAULT_BUCKET = "gs://av-terraroute-wave1-data"
 DEFAULT_HOLDOUT_DIR = Path("data/holdout")
 DEFAULT_EARTHDATA_SECRET = "og-source-nasa-earthdata-token"
+DEFAULT_REGIMES: tuple[str, ...] = (
+    "tier-a-v2",
+    "mrms",
+    "hrrr",
+    "stage4",
+    "mur-sst",
+    "satellite-swath",
+)
+DEFAULT_MRMS_TARGET_EVENTS = 420
+DEFAULT_SYNOPTIC_TARGET_EVENTS = 240
+DEFAULT_MUR_SST_TARGET_DAYS = 144
 MAX_UPLOAD_OBJECTS = 500
 
 _METADATA_TOKEN_URL = (
@@ -242,7 +258,7 @@ def run_mrms(
     out_dir: Path,
     cache_dir: Path,
     *,
-    target_events: int = 240,
+    target_events: int = DEFAULT_MRMS_TARGET_EVENTS,
     seed: int = 20261228,
     cases_per_shard: int = 64,
 ) -> dict[str, Any]:
@@ -473,13 +489,24 @@ def run_stage4(
 
 
 def _stratified_mur_days(start_year: int = 2020, end_year: int = 2025) -> list[date]:
-    """Select 2 deterministic seasonal days per month across 2020-2025 (144 days)."""
-    days: list[date] = []
-    for year in range(start_year, end_year + 1):
-        for month in range(1, 13):
-            days.append(date(year, month, 5))
-            days.append(date(year, month, 19))
-    return days
+    """Select 144 deterministic month-first days across 2020-2025 (2 per month).
+
+    Emits Pass 1 (15th of every month across ``start_year..end_year``, 72 days
+    covering all 72 months) followed by Pass 2 (5th of every month, 72 more days
+    for 2x monthly redundancy). Every date lies ``<= 2025-12-15``, strictly
+    outside the 7-day Wave-1 temporal buffer before held-out year 2026.
+    """
+    pass_one = [
+        date(year, month, 15)
+        for year in range(start_year, end_year + 1)
+        for month in range(1, 13)
+    ]
+    pass_two = [
+        date(year, month, 5)
+        for year in range(start_year, end_year + 1)
+        for month in range(1, 13)
+    ]
+    return [*pass_one, *pass_two]
 
 
 def make_mur_cmr_opener(
@@ -514,7 +541,7 @@ def run_mur_sst(
     out_dir: Path,
     cache_dir: Path,
     *,
-    target_days: int = 60,
+    target_days: int = DEFAULT_MUR_SST_TARGET_DAYS,
     seed: int = 20261228,
     cases_per_shard: int = 32,
 ) -> dict[str, Any]:
@@ -566,13 +593,41 @@ def run_mur_sst(
     }
 
 
+def run_satellite_swath(
+    out_dir: Path,
+    *,
+    n_satellite_cases: int = DEFAULT_N_SATELLITE_CASES,
+    seed: int = 20261228,
+    cases_per_shard: int = 32,
+) -> dict[str, Any]:
+    """Generate the GOES-18/19 ABI + VIIRS polar swath Schema 0.8 benchmark estate."""
+    cases, split_df = generate_satellite_swath_cases(n_cases=n_satellite_cases, seed=seed)
+    export = write_satellite_swath_estate(
+        out_dir,
+        cases,
+        split_df,
+        sweep_id="wave1-satellite-swath",
+        seed=seed,
+        cases_per_shard=cases_per_shard,
+    )
+    return {
+        "regime": "satellite-swath",
+        "cases_written": export.n_cases,
+        "total_objects": export.n_objects,
+        "split_family_counts": export.split_family_counts,
+        "sensor_counts": export.sensor_counts,
+        "seed": seed,
+        "cases_per_shard": cases_per_shard,
+    }
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Construct the CLI argument parser for the Stage E1 estate runner."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--regime",
         required=True,
-        choices=("tier-a-v2", "mrms", "hrrr", "stage4", "mur-sst"),
+        choices=DEFAULT_REGIMES,
         help="Wave-1 E1 regime to execute.",
     )
     parser.add_argument(
@@ -605,8 +660,24 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--seed", type=int, default=20261228)
     parser.add_argument("--n-cases", type=int, default=20160, help="Tier A v2 case count.")
-    parser.add_argument("--target-events", type=int, default=240, help="Stratified event count.")
-    parser.add_argument("--target-days", type=int, default=60, help="MUR SST stratified days.")
+    parser.add_argument(
+        "--n-satellite-cases",
+        type=int,
+        default=DEFAULT_N_SATELLITE_CASES,
+        help="GOES-18/19 ABI + VIIRS polar swath benchmark case/family count.",
+    )
+    parser.add_argument(
+        "--target-events",
+        type=int,
+        default=None,
+        help="Stratified synoptic event count (defaults to 420 for mrms, 240 for hrrr/stage4).",
+    )
+    parser.add_argument(
+        "--target-days",
+        type=int,
+        default=DEFAULT_MUR_SST_TARGET_DAYS,
+        help="MUR SST stratified days (default: 144 across 2020-2025).",
+    )
     parser.add_argument(
         "--skip-upload",
         action="store_true",
@@ -669,16 +740,35 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.regime == "tier-a-v2":
         summary = run_tier_a_v2(guard, out_dir, n_cases=args.n_cases, seed=args.seed)
     elif args.regime == "mrms":
+        mrms_events = (
+            args.target_events
+            if args.target_events is not None
+            else DEFAULT_MRMS_TARGET_EVENTS
+        )
         summary = run_mrms(
-            guard, out_dir, cache_dir, target_events=args.target_events, seed=args.seed
+            guard, out_dir, cache_dir, target_events=mrms_events, seed=args.seed
         )
     elif args.regime == "hrrr":
+        hrrr_events = (
+            args.target_events
+            if args.target_events is not None
+            else DEFAULT_SYNOPTIC_TARGET_EVENTS
+        )
         summary = run_hrrr(
-            guard, out_dir, cache_dir, target_events=args.target_events, seed=args.seed
+            guard, out_dir, cache_dir, target_events=hrrr_events, seed=args.seed
         )
     elif args.regime == "stage4":
+        stage4_events = (
+            args.target_events
+            if args.target_events is not None
+            else DEFAULT_SYNOPTIC_TARGET_EVENTS
+        )
         summary = run_stage4(
-            guard, out_dir, cache_dir, target_events=args.target_events, seed=args.seed
+            guard, out_dir, cache_dir, target_events=stage4_events, seed=args.seed
+        )
+    elif args.regime == "satellite-swath":
+        summary = run_satellite_swath(
+            out_dir, n_satellite_cases=args.n_satellite_cases, seed=args.seed
         )
     else:
         summary = run_mur_sst(

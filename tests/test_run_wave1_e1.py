@@ -181,3 +181,28 @@ def test_mur_cmr_opener_selects_exact_day_granule() -> None:
     )
     filtered = json.loads(cmr_opener("https://cmr.earthdata.nasa.gov/search/granules.json"))
     assert [e["id"] for e in filtered["feed"]["entry"]] == ["G1-POCLOUD"]
+
+
+def test_satellite_swath_cli_smoke_skip_upload_and_prefreeze_defaults(tmp_path: Path) -> None:
+    assert "satellite-swath" in run_wave1_e1.DEFAULT_REGIMES
+    assert run_wave1_e1.DEFAULT_MRMS_TARGET_EVENTS >= 420
+    assert run_wave1_e1.DEFAULT_MUR_SST_TARGET_DAYS >= 72
+    out_dir = tmp_path / "satellite-swath"
+    rc = run_wave1_e1.main(
+        [
+            "--regime",
+            "satellite-swath",
+            "--out-dir",
+            str(out_dir),
+            "--n-satellite-cases",
+            "12",
+            "--skip-upload",
+        ]
+    )
+    assert rc == 0
+    summary = json.loads((out_dir / "e1_run_summary.json").read_text())
+    assert summary["regime"] == "satellite-swath"
+    assert summary["cases_written"] == 12
+    assert summary["total_objects"] < 500
+    assert (out_dir / "manifest.json").is_file()
+    assert (out_dir / "split_assignments.csv").is_file()

@@ -35,7 +35,7 @@ from terraroute.data.contract import QUANTITY_CLASSES, SEMANTICS_VALUES, Operati
 from terraroute.data.products.common import cell_edges, shifted_edges
 from terraroute.study.operators.geographic import GeoGrid
 
-Estate = Literal["tier-a", "mrms", "imerg", "stage4", "hrrr", "mur-sst"]
+Estate = Literal["tier-a", "mrms", "imerg", "stage4", "hrrr", "mur-sst", "satellite-swath"]
 GeometryKind = Literal["shifted", "reconstruction", "refinement", "unnested", "coarsening"]
 COARSENING_FACTORS: tuple[int, ...] = (2, 4, 8)
 

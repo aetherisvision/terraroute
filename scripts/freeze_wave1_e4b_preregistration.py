@@ -43,6 +43,7 @@ from terraroute.study.preregistration import (
     WAVE1_HASH_NAME,
     WAVE1_MIN_CALIBRATION_FAMILIES,
     WAVE1_SCHEMA,
+    WAVE1_SYNTHETIC_EXTENDED_ESTATES,
     PreregistrationError,
     Wave1Preregistration,
     build_wave1_preregistration,
@@ -55,6 +56,14 @@ DEFAULT_HOLDOUT_DIR = Path("data/holdout")
 DEFAULT_OUT_DIR = Path("data/preregistration")
 DEFAULT_ESTATES_GCS_PREFIX = "gs://av-terraroute-wave1-data/estates/wave1"
 DEFAULT_MODELS_GCS_PREFIX = "gs://av-terraroute-wave1-data/models/wave1"
+DEFAULT_REGIMES: tuple[str, ...] = (
+    "tier-a-v2",
+    "mrms",
+    "stage4",
+    "hrrr",
+    "mur-sst",
+    "satellite-swath",
+)
 DEFAULT_SIGNED_BY = ("Marston S. Ward, Ph.D., CCM",)
 DEFAULT_LOG_MAX_BYTES = 5 * 1024 * 1024
 DEFAULT_LOG_BACKUP_COUNT = 3
@@ -462,6 +471,7 @@ def build_e4b_preregistration_payload(
     estate_manifest_hashes: Mapping[str, str],
     calibration_family_counts: Mapping[str, int],
     prepared: date,
+    estates_order: Sequence[str] | None = None,
     signed_by: Sequence[str] = DEFAULT_SIGNED_BY,
     bootstrap_resamples: int = 2000,
     bootstrap_seed: int = 20261228,
@@ -471,8 +481,8 @@ def build_e4b_preregistration_payload(
     Validates report completeness and zero held-out leakage before returning a
     dictionary ready for :func:`build_wave1_preregistration`.
     """
-    estates_order = tuple(manifest.products)
-    missing_reports = [e for e in estates_order if e not in reports]
+    estates_seq = tuple(estates_order) if estates_order is not None else tuple(manifest.products)
+    missing_reports = [e for e in estates_seq if e not in reports]
     if missing_reports:
         raise PreregistrationError(
             f"Missing Stage E2-E4a validation report(s) for estate(s): {missing_reports}"
@@ -484,7 +494,7 @@ def build_e4b_preregistration_payload(
     saved_gbdt_pins: list[dict[str, Any]] = []
     envelope_pins: dict[str, dict[str, Any]] = {}
 
-    for estate in estates_order:
+    for estate in estates_seq:
         rep = reports[estate]
         slug = estate_to_regime_slug(estate)
         assert_zero_held_out_leakage(rep, context=f"e2_validation_report[{estate}]")
@@ -580,7 +590,7 @@ def build_e4b_preregistration_payload(
             ),
         }
 
-    anchor_estate = estates_order[0]
+    anchor_estate = estates_seq[0]
     completed_on = _extract_completion_date(reports, fallback=prepared)
     validation_summary_sha256 = _canonical_sha256(report_digests)
 
@@ -620,7 +630,7 @@ def build_e4b_preregistration_payload(
                     "event_unit": "config_id",
                     "family_unit": "family",
                 }
-                for estate in estates_order
+                for estate in estates_seq
             ],
         },
         "decision": {
@@ -632,14 +642,14 @@ def build_e4b_preregistration_payload(
             "cost_order": ["nearest", "bilinear", "bicubic", "conservative"],
         },
         "ladder": {
-            "baselines": {estate: "fixed_bilinear" for estate in estates_order},
+            "baselines": {estate: "fixed_bilinear" for estate in estates_seq},
             "rungs": [
                 {
                     "name": "calibrated_terraroute",
                     "module": "terraroute.study.baselines.gradient_boosting",
                     "settings": {"ensemble_seeds": "0,1,2", "max_iter": 200},
                     "seeds": [0],
-                    "estates": list(estates_order),
+                    "estates": list(estates_seq),
                     "saved": saved_gbdt_pins,
                     "seed_aggregate": "single",
                 }
@@ -649,7 +659,7 @@ def build_e4b_preregistration_payload(
                 "module": "terraroute.study.calibration.upper_quantile",
                 "settings": {"max_iter": 120},
                 "seeds": [0],
-                "estates": list(estates_order),
+                "estates": list(estates_seq),
                 "saved": [],
                 "seed_aggregate": "single",
             },
@@ -693,14 +703,38 @@ def build_e4b_preregistration_payload(
             "h1_min_effect": 0.0,
             "h2_unit": "family",
             "h3_levels": "every_non_vacuous",
-            "h1_rungs": {estate: "calibrated_terraroute" for estate in estates_order},
+            "h1_rungs": {estate: "calibrated_terraroute" for estate in estates_seq},
         },
     }
+
+
+def _resolve_target_estates(
+    manifest: Wave1HoldoutManifest,
+    *,
+    regimes: Sequence[str] | None,
+    local_estates_dir: Path | None,
+    local_models_dir: Path | None,
+) -> tuple[str, ...]:
+    """Resolve the ordered list of canonical underscore estate names to freeze."""
+    if regimes is not None:
+        return tuple(dict.fromkeys(r.strip().replace("-", "_") for r in regimes if r.strip()))
+    resolved = list(manifest.products)
+    if local_estates_dir is not None and local_models_dir is not None:
+        for ext in WAVE1_SYNTHETIC_EXTENDED_ESTATES:
+            if ext in resolved:
+                continue
+            slug = estate_to_regime_slug(ext)
+            has_est = (local_estates_dir / slug).is_dir() or (local_estates_dir / ext).is_dir()
+            has_mod = (local_models_dir / slug).is_dir() or (local_models_dir / ext).is_dir()
+            if has_est and has_mod:
+                resolved.append(ext)
+    return tuple(resolved)
 
 
 def _collect_inputs(
     manifest: Wave1HoldoutManifest,
     *,
+    estates: Sequence[str] | None = None,
     local_estates_dir: Path | None,
     local_models_dir: Path | None,
     estates_gcs_prefix: str,
@@ -726,7 +760,8 @@ def _collect_inputs(
         parse_gcs_uri(estates_gcs_prefix) if local_estates_dir is None else ("", "")
     )
 
-    for estate in manifest.products:
+    target_estates = tuple(estates) if estates is not None else tuple(manifest.products)
+    for estate in target_estates:
         slug = estate_to_regime_slug(estate)
 
         # 1. Load Stage E2-E4a validation report (plus verify local H4 envelope sha256 if local).
@@ -826,6 +861,7 @@ def assemble_and_freeze_e4b(
     local_models_dir: Path | None = None,
     estates_gcs_prefix: str = DEFAULT_ESTATES_GCS_PREFIX,
     models_gcs_prefix: str = DEFAULT_MODELS_GCS_PREFIX,
+    regimes: Sequence[str] | None = None,
     prepared: date | None = None,
     signed_by: Sequence[str] = DEFAULT_SIGNED_BY,
     bootstrap_resamples: int = 2000,
@@ -849,16 +885,23 @@ def assemble_and_freeze_e4b(
     guard_study1_immutability(target_json)
 
     manifest = load_frozen_wave1(holdout_dir)
+    target_estates = _resolve_target_estates(
+        manifest,
+        regimes=regimes,
+        local_estates_dir=local_estates_dir,
+        local_models_dir=local_models_dir,
+    )
     log_event(
         log,
         "e0_holdout_verified",
         correlation_id=corr_id,
         holdout_sha256=manifest.sha256(),
-        products=list(manifest.products),
+        products=list(target_estates),
     )
 
     reports, manifest_hashes, cal_counts = _collect_inputs(
         manifest,
+        estates=target_estates,
         local_estates_dir=local_estates_dir,
         local_models_dir=local_models_dir,
         estates_gcs_prefix=estates_gcs_prefix,
@@ -873,6 +916,7 @@ def assemble_and_freeze_e4b(
         estate_manifest_hashes=manifest_hashes,
         calibration_family_counts=cal_counts,
         prepared=effective_prepared,
+        estates_order=target_estates,
         signed_by=signed_by,
         bootstrap_resamples=bootstrap_resamples,
         bootstrap_seed=bootstrap_seed,
@@ -958,6 +1002,15 @@ def build_parser() -> argparse.ArgumentParser:
         help="Read Stage E2-E4a reports and model artifacts from local disk instead of GCS.",
     )
     parser.add_argument(
+        "--regimes",
+        nargs="+",
+        default=None,
+        help=(
+            "Explicit Wave-1 regimes to freeze (default: E0 products plus satellite-swath "
+            "when staged locally; pass DEFAULT_REGIMES including satellite-swath for GCS)."
+        ),
+    )
+    parser.add_argument(
         "--prepared",
         type=date.fromisoformat,
         default=None,
@@ -1001,6 +1054,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         local_models_dir=args.local_models_dir,
         estates_gcs_prefix=args.estates_gcs_prefix,
         models_gcs_prefix=args.models_gcs_prefix,
+        regimes=args.regimes,
         prepared=args.prepared,
         signed_by=tuple(args.signed_by),
         bootstrap_resamples=args.bootstrap_resamples,

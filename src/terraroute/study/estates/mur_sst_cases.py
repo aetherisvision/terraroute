@@ -45,7 +45,7 @@ from terraroute.study.estates.cases import (
     axis_overlap_weights,
     product_cases,
 )
-from terraroute.study.estates.mrms_scaleup import family
+from terraroute.study.estates.mrms_scaleup import wave1_monthly_family
 from terraroute.study.estates.writer import SCHEMA_VERSION_08, EstateWriter
 from terraroute.study.holdout_wave1 import Wave1HoldoutGuard
 from terraroute.study.operators.geographic import (
@@ -635,7 +635,7 @@ def build_mur_sst_cases(
         variable=str(cropped.name or DEFAULT_VARIABLE),
         identity=identity,
         geometries=geometries,
-        family=family(PRODUCT, normalized.region, utc_time),
+        family=wave1_monthly_family(PRODUCT, normalized.region, utc_time),
         semantics=QUANTITY_CLASS,
         src_crs="EPSG:4326",
         dst_crs="EPSG:4326",
