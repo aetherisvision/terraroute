@@ -4,6 +4,16 @@
 
 This ATBD supplement records the operational cloud execution pipeline, verified live-archive adaptations, pinned estate manifests, and pre-preregistration validation results for **Wave 1 (AMS *AIES*)** running in the dedicated GCP project `aetherisvision-terraroute` (`us-central1`, Artifact Registry `terraroute-wave1/runner`, Vertex AI Spot `n2-standard-16` / T4 GPU). Every Stage E1 and Stage E2–E4a run is strictly anchored to the frozen Stage E0 holdout manifest (`data/holdout/holdout-wave1.json`, SHA-256 `007924780b77b0775e42e2753e6877d2e14b91186b853878ba8564c4fce5904f`, verified in `docs/atbd/wave1-holdout-prereg.md`). No held-out rows are opened during Stages E1–E4a.
 
+```mermaid
+flowchart LR
+    E0["Stage E0<br/>Frozen Holdout Manifest<br/>data/holdout/holdout-wave1.json"] --> E1["Stage E1<br/>Vertex Spot Sharded Estates<br/>gs://av-terraroute-wave1-data/estates/wave1/"]
+    E1 --> E2["Stage E2-E4a<br/>Multi-Seed GBDT + H4 Envelope<br/>(train & validation splits only)"]
+    E2 --> E4B["Stage E4b<br/>Frozen Preregistration<br/>& Locked NRMSE Tolerances"]
+    E4B --> E5["Stage E5<br/>Single Confirmatory Vertex Run<br/>(one-shot holdout evaluation)"]
+    E5 --> CONF["Confirmatory Archive<br/>gs://av-terraroute-wave1-confirmatory/"]
+    CONF --> AIES["Issue #19<br/>AMS AIES Manuscript"]
+```
+
 ---
 
 ## 2. Stage E1 Estate Generation and Live-Archive Adaptations
@@ -24,7 +34,7 @@ Three operational archive adaptations were verified against live 2020–2025 fed
 | `stage4` | `211 / 240` (`29` pre-GRIB2 skipped) | `1,266` (`779` / `487`) | `25` | `0ad7ee346441ebfd3d54fc20d7feb0ef18c55d24cb077cddbf4e119070b94a6a` | Complete |
 | `mrms` | `193 / 240` (`47` archive gaps) | `1,158` (`316` / `842`) | `24` | `a667b83d64e57fd50c3fc98f6bd62ff142bdaaab1228a84d2332569d13ee0a51` | Complete |
 | `mur-sst` | `180 / 180` (`0` skipped) | `720` (`3` coastal windows × `60` days) | `29` | `70143ee1c6cf422cb46802506d54fd47302eb54af1002a4d25c56fbe65dea906` | Complete |
-| `tier-a-v2` | `20,160` stratified analytic cases | Pending final upload (`wave1-e1-tier-a-v2-v2`) | `< 500` | Pending completion | Running |
+| `tier-a-v2` | `20,160` stratified analytic cases | `20,160` (`60,480` label rows) | `164` (`2` label shards + `158` pair shards) | `b41b84fa6b69d22c1a31d04ee3935f69fb2b488473a234fe6005b3c2801f841d` | Complete |
 
 ---
 
@@ -45,6 +55,7 @@ Stage E2–E4a is executed by `scripts/run_wave1_e2_train.py::train_and_validate
 | `mur-sst` | `960 / 432` (`16 / 6`) | `144` | `100.0%` | `99.3%` vs. `50.0%` | `0.0000317` vs. `0.00757` (`239x` lower) | `0.0206` vs. `0.0281` (`-26.8%`) | `[0.0099, 0.032, 0.075]` |
 | `stage4` | `2,091 / 731` (`93 / 33`) | `215` | `100.0%` | `100.0%` vs. `100.0%` | `0.0` vs. `0.0` | `0.0765` vs. `0.0765` | `[0.0048, 0.21, 0.39]` |
 | `mrms` | `1,870 / 510` (`88 / 23`) | `150` | `100.0%` | `100.0%` vs. `100.0%` | `0.0` vs. `0.0` | `0.0430` vs. `0.0430` | `[0.05, 0.15, 0.30]` |
+| `tier-a-v2` | `36,276 / 11,871` (`12,092 / 3,957`) | `3,957` | `100.0%` | `87.9%` vs. `65.8%` | `0.000899` vs. `0.07600` (`85x` lower) | `0.2412` vs. `0.3163` (`-23.7%`) | `[0.28, 0.44, 0.63]` |
 
 ---
 
@@ -52,4 +63,5 @@ Stage E2–E4a is executed by `scripts/run_wave1_e2_train.py::train_and_validate
 
 - Offline Stage E1 runner tests: `tests/test_run_wave1_e1.py::test_stage4_tar_opener_extracts_conus_grib2`, `tests/test_run_wave1_e1.py::test_mur_cmr_opener_selects_exact_day_granule`, `tests/test_run_wave1_e1.py::test_tier_a_v2_cli_smoke_skip_upload`.
 - Offline Stage E2–E4a runner tests: `tests/test_run_wave1_e2_train.py::test_list_and_download_gcs_prefix_skips_pairs_by_default`, `tests/test_run_wave1_e2_train.py::test_end_to_end_e2_train_and_h4_envelope_offline`.
+- Structured bounded logging utility: `src/terraroute/logging_utils.py::configure_structured_logging` (`tests/test_logging_utils.py::test_configure_structured_logging_rotates_bounded_file`).
 - ATBD path and symbol integrity audit: `scripts/check_atbd_currency.py::audit_repository`.

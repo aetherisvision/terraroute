@@ -4,7 +4,7 @@
 
 TerraRoute is an open-source, support-aware, calibrated pre-execution risk advisor for transformations of gridded Earth-system data.
 
-- `docs/ZENITH_ROADMAP.md` is the canonical Omni-Parity expansion blueprint covering H1–H6, ~22 regridding techniques across 6 topologies × 10 projections, the GEO/LEO satellite + parallax subsystem, 6 physical quantity classes, the Three-Wave AIES + GMD + v2.0 split, and the engine-agnostic `terraroute.advisor.v1` seam.
+- `docs/ZENITH_ROADMAP.md` is the canonical Omni-Parity expansion blueprint covering H1–H6, ~22 regridding techniques across 6 topologies × 10 projections, the GEO/LEO satellite + parallax subsystem, 6 physical quantity classes, the unified AMS *AIES* publication scope (with post-v1.0 4D horizon in v2.0), and the engine-agnostic `terraroute.advisor.v1` seam.
 - `docs/ATBD.md` is the Algorithm Theoretical Basis Document and must stay synchronized in the same PR with any code change that alters an operator, reference construction, feature, metric, budget, estimator, uncertainty method, decision rule, or frozen threshold.
 - `docs/STUDY.md` documents the December 3, 2026 baseline study.
 - `docs/VERIFICATION_MAP.md` records the September 2026 development study and claim-to-test traceability.
@@ -43,6 +43,16 @@ Future `lane-task.yml` GitHub issues must target exactly one family below and re
 - Never touch `data/holdout/` baseline files (`holdout-manifest.json`, `holdout-manifest.2.json`) or `data/confirmatory/` baseline records when adding new publication manifests.
 - Never start a prose line with `FIELD_LINE` keywords (`Role:`, `Model:`, `Review:`, `Closes:`, `Checks:`, `Grants:`, `Ruling:`, `Family:`, `Branch:`, `Base:`, `Issue:`, `Repository:`, `Allowed paths:`, `Budget:`).
 - Never include local workstation filesystem paths in any file, issue, or PR.
+
+## Engineering & Clean Code Standard
+
+Every code change, refactor, and PR in TerraRoute follows these binding engineering rules:
+
+- **TDD & Full Test Parity:** Follow Red-Green-Refactor (write a failing test first, verify failure, implement minimal clean code, then refactor while green). Maintain parity across **unit tests** (isolated logic, units, edge cases), **BDD behavioral specs** (Given/When/Then user/scientific outcomes), **integration tests** (real module/data/storage contracts), and **regression tests** (pinning every bug fix).
+- **Agile Clean Code:** Apply **DRY** (extract shared helpers instead of duplicating logic), **SRP** (single clear responsibility per module, class, and function), **SOLID** (clean interfaces, dependency inversion, substitutable contracts), **KISS** (simplest clear design), **YAGNI** (no speculative dead abstractions), and the **Boy Scout Rule** (leave touched files cleaner strictly within PR scope).
+- **File-Level & Function-Level Docstrings:** Every new or modified source file must start with a module docstring explaining its responsibility and boundary; every public or non-trivial function, method, and class must carry a docstring stating purpose, arguments, return values, physical units/CRS, invariants, and error contracts.
+- **Architecture Diagram Currency:** Keep Mermaid architecture and pipeline diagrams in `docs/atbd/`, `docs/`, and `README.md` synchronized in the same PR whenever module boundaries, services, or data flows change.
+- **Structured, Bounded Logging & Rotation:** Emit structured JSON logs with severity, event name, correlation/trace context, and actionable error details (via `terraroute.logging_utils.configure_structured_logging`). Never log secrets, tokens, PII, or unbounded raw payloads, and bound local file logs with `RotatingFileHandler` (`maxBytes` and `backupCount`).
 
 ## Development and Validation
 
