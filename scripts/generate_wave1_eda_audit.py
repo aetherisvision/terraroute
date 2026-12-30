@@ -70,8 +70,8 @@ MUR_SST_DEV_WINDOWS: tuple[tuple[str, str], ...] = (
 
 COASTAL_SATELLITE_REGIONS: tuple[str, ...] = (
     "wave1-dev-sst-northern-gulf",
-    "wave1-dev-sst-mid-atlantic-bight",
     "wave1-dev-sst-norcal-upwelling",
+    "wave1-dev-sst-mid-atlantic-bight",
     "wave1-dev-mid-atlantic",
     "wave1-dev-great-lakes",
 )
@@ -392,6 +392,104 @@ def select_representative_dev_config(
     return chosen
 
 
+def _extract_timestamp_token(config_id: str) -> str:
+    """Extract an ``YYYYMMDDTHH`` timestamp token from a Wave-1 satellite config ID."""
+    import re
+
+    m = re.search(r"(\d{8}T\d{2})", config_id)
+    return m.group(1) if m else ""
+
+
+def _infer_satellite_region(
+    config_id: str,
+    meta: Mapping[str, Any],
+    prefer_regions: Sequence[str],
+) -> str:
+    """Return canonical region slug for a satellite pair config."""
+    region_val = str(meta.get("region", "")).strip()
+    if region_val:
+        return region_val
+    for reg in prefer_regions:
+        short = reg.removeprefix("wave1-dev-")
+        if short in config_id:
+            return reg
+    return ""
+
+
+def select_colocated_satellite_pair(
+    pairs_index: Mapping[str, Mapping[str, str]],
+    event_index: Mapping[str, Mapping[str, Any]],
+    split_map: Mapping[str, str],
+    *,
+    prefer_regions: Sequence[str] = COASTAL_SATELLITE_REGIONS,
+) -> tuple[str, str]:
+    """Select a spatially (and, when available, temporally) matched GOES + VIIRS dev pair.
+
+    Guarantees both configs belong strictly to ``train`` or ``validation`` splits
+    (never ``test``) and share the same coastal development window so coastlines
+    and thermal structures align side-by-side across both panels.
+    """
+    goes_by_region: dict[str, list[tuple[str, str, float]]] = {}
+    viirs_by_region: dict[str, list[tuple[str, str, float]]] = {}
+    for cid in sorted(pairs_index):
+        sp = split_map.get(cid, "").strip().lower()
+        if sp not in {"train", "validation"}:
+            continue
+        meta = event_index.get(cid, {})
+        sf = str(meta.get("sensor_family", "")).strip().lower()
+        is_goes = sf == "geos" or "goes" in cid.lower()
+        is_viirs = sf == "swath" or "viirs" in cid.lower()
+        if not (is_goes or is_viirs):
+            continue
+        reg = _infer_satellite_region(cid, meta, prefer_regions)
+        ts = _extract_timestamp_token(cid)
+        std_val = float(meta.get("std_coarse", 0.0) or 0.0)
+        bucket = goes_by_region if is_goes else viirs_by_region
+        bucket.setdefault(reg, []).append((cid, ts, std_val))
+
+    region_order = list(prefer_regions) + [
+        r for r in sorted(viirs_by_region) if r not in prefer_regions
+    ]
+    best_pair: tuple[tuple[int, int, int, float, str, str], str, str] | None = None
+    for rank_idx, reg in enumerate(region_order):
+        g_list = goes_by_region.get(reg)
+        v_list = viirs_by_region.get(reg)
+        if not g_list or not v_list:
+            continue
+        region_priority = len(region_order) - rank_idx
+        for g_cid, g_ts, g_std in g_list:
+            for v_cid, v_ts, v_std in v_list:
+                exact_hour = 1 if (g_ts and v_ts and g_ts == v_ts) else 0
+                same_day = 1 if (g_ts and v_ts and g_ts[:8] == v_ts[:8]) else 0
+                coarsen_bonus = (
+                    1 if ("coarsening" in g_cid and "coarsening" in v_cid) else 0
+                )
+                key = (
+                    region_priority,
+                    exact_hour * 2 + same_day,
+                    coarsen_bonus,
+                    g_std + v_std,
+                    g_cid,
+                    v_cid,
+                )
+                if best_pair is None or key > best_pair[0]:
+                    best_pair = (key, g_cid, v_cid)
+
+    if best_pair is not None:
+        _, g_cid, v_cid = best_pair
+        assert_not_test_config(g_cid, split_map)
+        assert_not_test_config(v_cid, split_map)
+        return g_cid, v_cid
+
+    g_cid = select_representative_dev_config(
+        pairs_index, event_index, split_map, sensor_filter="geos", prefer_regions=prefer_regions
+    )
+    v_cid = select_representative_dev_config(
+        pairs_index, event_index, split_map, sensor_filter="swath", prefer_regions=prefer_regions
+    )
+    return g_cid, v_cid
+
+
 def _extract_linestrings(geojson_path: Path) -> list[VectorSegment]:
     """Parse a GeoJSON FeatureCollection into ``(bbox, coords_Nx2)`` line segments."""
     payload = json.loads(geojson_path.read_text(encoding="utf-8"))
@@ -481,6 +579,9 @@ def draw_natural_earth_overlays(
     if "coastline" in layers:
         segs = _visible(layers["coastline"])
         if segs:
+            ax.add_collection(
+                LineCollection(segs, colors="#ffffff", linewidths=2.4, alpha=0.85, zorder=7.8)
+            )
             ax.add_collection(LineCollection(segs, colors=coast_color, linewidths=1.35, zorder=8))
             drawn += len(segs)
     return drawn
@@ -723,7 +824,7 @@ def plot_satellite_swath_verification(
     layers: NaturalEarthLayers,
     out_path: Path,
 ) -> None:
-    """Render side-by-side real NOAA GOES-16/18 ABI and NOAA-20 VIIRS polar swath maps."""
+    """Render side-by-side co-located real NOAA GOES-16/18 ABI and NOAA-20 VIIRS maps."""
     fig, axes = plt.subplots(1, 2, figsize=(12.6, 5.4), dpi=FIGURE_DPI)
     cmap = plt.get_cmap("inferno").with_extremes(bad="#e2e8f0")
 
@@ -731,19 +832,30 @@ def plot_satellite_swath_verification(
         ("GOES-16/18 ABI Band 13 Clean IR (2 km)", goes_sample),
         ("NOAA-20 VIIRS Band I5 Thermal IR (375 m)", viirs_sample),
     ]
+    combined_finite = np.concatenate(
+        [
+            s["fine_truth"][np.isfinite(s["fine_truth"])]
+            for _, s in panels
+            if np.isfinite(s["fine_truth"]).any()
+        ]
+    )
+    vmin, vmax = (
+        (float(np.percentile(combined_finite, 2)), float(np.percentile(combined_finite, 98)))
+        if combined_finite.size
+        else (220.0, 300.0)
+    )
+    shared_lon_min = min(float(np.nanmin(s["lon"])) for _, s in panels)
+    shared_lon_max = max(float(np.nanmax(s["lon"])) for _, s in panels)
+    shared_lat_min = min(float(np.nanmin(s["lat"])) for _, s in panels)
+    shared_lat_max = max(float(np.nanmax(s["lat"])) for _, s in panels)
+
     for ax, (ptitle, sample) in zip(axes, panels, strict=True):
         field = sample["fine_truth"]
         lon = sample["lon"]
         lat = sample["lat"]
-        finite = field[np.isfinite(field)]
-        vmin, vmax = (
-            (float(np.percentile(finite, 2)), float(np.percentile(finite, 98)))
-            if finite.size
-            else (220.0, 300.0)
-        )
         mesh = ax.pcolormesh(lon, lat, field, shading="auto", cmap=cmap, vmin=vmin, vmax=vmax)
-        ax.set_xlim(float(np.nanmin(lon)), float(np.nanmax(lon)))
-        ax.set_ylim(float(np.nanmin(lat)), float(np.nanmax(lat)))
+        ax.set_xlim(shared_lon_min, shared_lon_max)
+        ax.set_ylim(shared_lat_min, shared_lat_max)
         draw_natural_earth_overlays(ax, layers, draw_states=True)
         attrs = sample["attrs"]
         sat_name = attrs.get("satellite", attrs.get("sensor_family", "sensor")).upper()
@@ -769,8 +881,8 @@ def plot_satellite_swath_verification(
         cbar.ax.tick_params(labelsize=8)
 
     fig.suptitle(
-        "Satellite & Swath Regime — Real NOAA GOES ABI & VIIRS Verification (Train/Val Only)",
-        fontsize=11.8,
+        "Satellite & Swath Regime — Co-Located Real NOAA GOES ABI & VIIRS Verification (Train/Val)",
+        fontsize=11.5,
         fontweight="bold",
         y=0.985,
     )
@@ -1420,8 +1532,9 @@ def render_transparency_dashboard_html(
 
   <section>
     <h2>2. System Architecture &amp; Data Flow</h2>
-    <p>Matches <a href="{GITHUB_BLOB_BASE}/docs/ARCHITECTURE.md" target="_blank"
-       rel="noopener">docs/ARCHITECTURE.md</a>. Click any stage box to inspect its source.</p>
+    <p>Matches <a href="{GITHUB_BLOB_BASE}/docs/architecture/README.md" target="_blank"
+       rel="noopener">docs/architecture/README.md</a>. Click any stage box to inspect
+       its source.</p>
     {_architecture_svg()}
   </section>
 
@@ -1567,18 +1680,10 @@ def run_audit(
                 )
                 primary_sample = window_samples[0][1]
             elif regime == "satellite-swath":
-                goes_cid = select_representative_dev_config(
+                goes_cid, viirs_cid = select_colocated_satellite_pair(
                     pairs_index,
                     event_index,
                     split_map,
-                    sensor_filter="geos",
-                    prefer_regions=COASTAL_SATELLITE_REGIONS,
-                )
-                viirs_cid = select_representative_dev_config(
-                    pairs_index,
-                    event_index,
-                    split_map,
-                    sensor_filter="swath",
                     prefer_regions=COASTAL_SATELLITE_REGIONS,
                 )
                 goes_shard = _ensure_pair_shard(
