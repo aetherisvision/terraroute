@@ -6,6 +6,19 @@ This repository holds the standalone public open-source TerraRoute package, froz
 
 ---
 
+## Architecture, Scientific Workflow & Transparency Audit
+
+For external peer review, reproducibility verification, and full module-to-evidence provenance across the unified **AMS *AIES*** Wave-1 pipeline:
+
+- **System Architecture & Scientific Workflow:** [`docs/architecture/README.md`](docs/architecture/README.md) — End-to-end Mermaid architecture (`flowchart TB`), Stage E0–E5 anti-leakage scientific workflow (`flowchart LR`), statistical design summary (multi-seed Quantile GBDT, physics-prior admissibility masking, split family-level CQR with $K_g \ge 30$, LTT/RCPS selective risk, and 3-part H4 applicability envelope), and full module/test/ATBD traceability table.
+- **Wave-1 Transparency Audit Dashboard:** [`docs/audit/wave1-transparency-dashboard.html`](docs/audit/wave1-transparency-dashboard.html) — Interactive pre-confirmatory visual orientation, coastline, and distribution audit strictly restricted to `train` and `validation` splits.
+- **Wave-1 Operational Execution Ledger:** [`docs/atbd/wave1-execution-ledger.md`](docs/atbd/wave1-execution-ledger.md) — Pinned Stage E1 estate `manifest.json` SHA-256 digests, live federal archive adaptations, and Stage E2–E4a validation scoreboards.
+- **Cloud Storage Provenance Buckets (GCP `aetherisvision-terraroute`):**
+  - Development estates, trained models, and H4 envelopes: [`av-terraroute-wave1-data`](https://console.cloud.google.com/storage/browser/av-terraroute-wave1-data)
+  - Immutable one-shot confirmatory archive (`ifGenerationMatch=0`): [`av-terraroute-wave1-confirmatory`](https://console.cloud.google.com/storage/browser/av-terraroute-wave1-confirmatory)
+
+---
+
 ## Next Plans: Taking TerraRoute to Omni-Parity, Publication & Engine Integration
 
 Before wiring a pinned `terraroute v1.0` release into downstream regridding engines such as Aetheris Vision's Omni Gridder, we are expanding TerraRoute along an **Omni-Parity Zenith Roadmap** (see [`PROJECT_OVERVIEW.md`](PROJECT_OVERVIEW.md) / [`TerraRoute_Project_Overview.pdf`](TerraRoute_Project_Overview.pdf) for the visual guide & checklist, and [`docs/ZENITH_ROADMAP.md`](docs/ZENITH_ROADMAP.md) for the full technical specification). The unified **AMS *AIES*** experiment & publication folds all Omni-Parity milestones together: the 4-regime core (`#8`–`#10`, `#12`–`#17`, `#19`) plus satellite GEO/LEO parallax (`#11`), `terraroute.lifecycle` MLOps (`#18`), full 6-class Omni-Parity, blind CERFACS/MIRA benchmarks (**H6b**), and the `terraroute.advisor.v1` seam. CI and heavy experiments run on isolated Google Cloud Build and Vertex AI Spot compute in `aetherisvision-terraroute`.
