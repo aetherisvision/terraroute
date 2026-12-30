@@ -68,6 +68,14 @@ MUR_SST_DEV_WINDOWS: tuple[tuple[str, str], ...] = (
     ("wave1-dev-sst-northern-gulf", "Northern Gulf of Mexico"),
 )
 
+COASTAL_SATELLITE_REGIONS: tuple[str, ...] = (
+    "wave1-dev-sst-northern-gulf",
+    "wave1-dev-sst-mid-atlantic-bight",
+    "wave1-dev-sst-norcal-upwelling",
+    "wave1-dev-mid-atlantic",
+    "wave1-dev-great-lakes",
+)
+
 FIGURE_DPI = 160
 MIN_CALIBRATION_FAMILIES = 30
 
@@ -328,33 +336,49 @@ def select_representative_dev_config(
     region_filter: str | None = None,
     sensor_filter: str | None = None,
     prefer_variable: str | None = None,
+    prefer_regions: Sequence[str] | None = None,
 ) -> str:
     """Select an active ``train``/``validation`` config_id, strictly refusing ``test`` configs.
 
     Prefers scenes with ``is_active == 1`` and positive ``std_coarse`` so visual maps
     display informative physical gradients rather than flat/all-dry nighttime fields.
+    When ``prefer_regions`` is supplied, coastal/preferred development regions are
+    prioritized so Natural Earth coastlines intersect the plotted domain.
 
     Raises:
         RuntimeError: When no eligible ``train``/``validation`` config matches filters.
     """
+    preferred_set = set(prefer_regions or ())
     candidates: list[tuple[int, float, str]] = []
     for cid in sorted(pairs_index):
         sp = split_map.get(cid, "").strip().lower()
         if sp not in {"train", "validation"}:
             continue
         meta = event_index.get(cid, {})
-        if region_filter and str(meta.get("region", "")) != region_filter:
+        region_val = str(meta.get("region", ""))
+        if region_filter and region_val != region_filter:
             if region_filter not in cid:
                 continue
         if sensor_filter:
             sf = str(meta.get("sensor_family", "")).lower()
             if sf != sensor_filter.lower() and sensor_filter.lower() not in cid.lower():
                 continue
+        coastal_bonus = (
+            1
+            if (
+                preferred_set
+                and (
+                    region_val in preferred_set
+                    or any(r.replace("wave1-dev-", "") in cid for r in preferred_set)
+                )
+            )
+            else 0
+        )
         var_bonus = 1 if (not prefer_variable or prefer_variable.lower() in cid.lower()) else 0
         default_active = 1 if float(meta.get("std_coarse", 0.0) or 0.0) > 0 else 0
         is_active = int(meta.get("is_active", default_active))
         std_val = float(meta.get("std_coarse", 0.0) or 0.0)
-        score_tier = is_active * 2 + var_bonus
+        score_tier = coastal_bonus * 4 + is_active * 2 + var_bonus
         candidates.append((score_tier, std_val, cid))
 
     if not candidates:
@@ -636,17 +660,61 @@ def plot_side_by_side_geo_regime(
     src_crs = sample["attrs"].get("src_crs", "EPSG:4326")[:42]
     dst_crs = sample["attrs"].get("dst_crs", "EPSG:4326")
     fig.suptitle(
-        f"{regime_title} — Georeferenced Orientation Verification ({sample['config_id']})",
-        fontsize=11.5,
+        f"{regime_title} — Georeferenced Orientation Verification",
+        fontsize=12.0,
         fontweight="bold",
-        y=0.98,
+        y=0.985,
+    )
+    fig.text(
+        0.5,
+        0.935,
+        f"Config: {sample['config_id']}",
+        ha="center",
+        fontsize=8.8,
+        color="#334155",
     )
     footer = f"CRS: {src_crs} → {dst_crs} | Source: {_short_url(src_url, 88)}"
     fig.text(0.5, 0.012, footer, ha="center", fontsize=8, color="#334155")
-    fig.tight_layout(rect=(0.0, 0.04, 1.0, 0.93))
+    fig.tight_layout(rect=(0.0, 0.04, 1.0, 0.905))
     out_path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out_path, dpi=FIGURE_DPI)
     plt.close(fig)
+
+
+def _parse_finite_float(attrs: Mapping[str, Any], keys: Sequence[str]) -> float | None:
+    """Return the first finite float found among ``keys`` in ``attrs``."""
+    for key in keys:
+        raw = attrs.get(key)
+        if raw is None or str(raw).strip() == "":
+            continue
+        try:
+            val = float(raw)
+        except (TypeError, ValueError):
+            continue
+        if np.isfinite(val):
+            return val
+    return None
+
+
+def format_satellite_metadata_badge(attrs: Mapping[str, Any]) -> str:
+    """Format a clean numeric VZA and stretch badge for GOES ABI or VIIRS panels.
+
+    Args:
+        attrs: Pair attribute mapping containing viewing geometry metrics.
+
+    Returns:
+        Compact single-line annotation such as ``"VZA: 32.5° | Off-nadir stretch: 2.18x"``.
+    """
+    sensor = str(attrs.get("sensor_family", "")).strip().lower()
+    vza_val = _parse_finite_float(attrs, ("vza_mean_deg", "vza_max_deg"))
+    stretch_val = _parse_finite_float(
+        attrs, ("limb_area_stretch_max", "bowtie_stretch_max", "max_widening_ratio")
+    )
+    vza_label = "VZA mean" if "vza_mean_deg" in attrs else "VZA max"
+    stretch_label = "Off-nadir stretch" if sensor == "swath" else "Limb stretch"
+    vza_txt = f"{vza_val:.1f}°" if vza_val is not None else "n/a"
+    stretch_txt = f"{stretch_val:.2f}x" if stretch_val is not None else "n/a"
+    return f"{vza_label}: {vza_txt} | {stretch_label}: {stretch_txt}"
 
 
 def plot_satellite_swath_verification(
@@ -655,13 +723,13 @@ def plot_satellite_swath_verification(
     layers: NaturalEarthLayers,
     out_path: Path,
 ) -> None:
-    """Render side-by-side GOES-18/19 ABI geostationary and VIIRS polar swath maps."""
-    fig, axes = plt.subplots(1, 2, figsize=(12.6, 5.2), dpi=FIGURE_DPI)
+    """Render side-by-side real NOAA GOES-16/18 ABI and NOAA-20 VIIRS polar swath maps."""
+    fig, axes = plt.subplots(1, 2, figsize=(12.6, 5.4), dpi=FIGURE_DPI)
     cmap = plt.get_cmap("inferno").with_extremes(bad="#e2e8f0")
 
     panels = [
-        ("GOES-18/19 ABI Geostationary Sector", goes_sample),
-        ("VIIRS Polar-Orbiting Swath Sector", viirs_sample),
+        ("GOES-16/18 ABI Band 13 Clean IR (2 km)", goes_sample),
+        ("NOAA-20 VIIRS Band I5 Thermal IR (375 m)", viirs_sample),
     ]
     for ax, (ptitle, sample) in zip(axes, panels, strict=True):
         field = sample["fine_truth"]
@@ -679,15 +747,17 @@ def plot_satellite_swath_verification(
         draw_natural_earth_overlays(ax, layers, draw_states=True)
         attrs = sample["attrs"]
         sat_name = attrs.get("satellite", attrs.get("sensor_family", "sensor")).upper()
-        vza = attrs.get("vza_mean_deg", "n/a")
-        stretch = attrs.get("limb_area_stretch_max", attrs.get("bowtie_stretch_max", "n/a"))
-        _format_geo_axes(ax, title=f"{ptitle}\n{sat_name} · {sample['config_id']}")
+        grid_dim = f"{field.shape[0]}×{field.shape[1]}"
+        _format_geo_axes(
+            ax,
+            title=f"{ptitle}\n{sat_name} · {sample['config_id']} [{grid_dim}]",
+        )
         ax.text(
             0.03,
             0.04,
-            f"VZA mean: {str(vza)[:5]}° | Stretch: {str(stretch)[:5]}x",
+            format_satellite_metadata_badge(attrs),
             transform=ax.transAxes,
-            fontsize=7.5,
+            fontsize=7.6,
             bbox={"boxstyle": "round,pad=0.22", "facecolor": "white", "alpha": 0.88},
             zorder=10,
         )
@@ -699,16 +769,15 @@ def plot_satellite_swath_verification(
         cbar.ax.tick_params(labelsize=8)
 
     fig.suptitle(
-        "Satellite & Swath Regime — GOES-18/19 ABI & VIIRS Verification (Train/Val Only)",
+        "Satellite & Swath Regime — Real NOAA GOES ABI & VIIRS Verification (Train/Val Only)",
         fontsize=11.8,
         fontweight="bold",
-        y=0.98,
+        y=0.985,
     )
-    footer = (
-        "Natural Earth 1:50m (CC0) coastlines & state borders | "
-        "Offline-reproducible Schema 0.8 satellite-swath estate"
-    )
-    fig.text(0.5, 0.012, footer, ha="center", fontsize=8, color="#334155")
+    goes_url = _short_url(goes_sample["attrs"].get("identity", "noaa-goes16/18"), 52)
+    viirs_url = _short_url(viirs_sample["attrs"].get("identity", "noaa-nesdis-n20-pds"), 52)
+    footer = f"Natural Earth 1:50m (CC0) | GOES: {goes_url} | VIIRS: {viirs_url}"
+    fig.text(0.5, 0.012, footer, ha="center", fontsize=7.6, color="#334155")
     fig.tight_layout(rect=(0.0, 0.04, 1.0, 0.93))
     out_path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out_path, dpi=FIGURE_DPI)
@@ -780,17 +849,25 @@ def plot_tier_a_v2_verification(
     ax_hist.legend(fontsize=8.5)
 
     fig.suptitle(
-        f"Tier A v2 Analytic Benchmark — Field & Distribution Verification ({sample['config_id']})",
-        fontsize=11.8,
+        "Tier A v2 Analytic Benchmark — Field & Distribution Verification",
+        fontsize=12.0,
         fontweight="bold",
-        y=0.98,
+        y=0.985,
+    )
+    fig.text(
+        0.5,
+        0.935,
+        f"Config: {sample['config_id']}",
+        ha="center",
+        fontsize=8.8,
+        color="#334155",
     )
     sem = sample["attrs"].get("semantics", "n/a")
     prov = sample["attrs"].get("reference_provenance", "analytic-cell-average")
     ident = _short_url(sample["attrs"].get("identity", ""), 72)
     footer = f"Semantics: {sem} | Provenance: {prov} | Identity: {ident}"
     fig.text(0.5, 0.012, footer, ha="center", fontsize=8, color="#334155")
-    fig.tight_layout(rect=(0.0, 0.04, 1.0, 0.93))
+    fig.tight_layout(rect=(0.0, 0.04, 1.0, 0.905))
     out_path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out_path, dpi=FIGURE_DPI)
     plt.close(fig)
@@ -1491,10 +1568,18 @@ def run_audit(
                 primary_sample = window_samples[0][1]
             elif regime == "satellite-swath":
                 goes_cid = select_representative_dev_config(
-                    pairs_index, event_index, split_map, sensor_filter="geos"
+                    pairs_index,
+                    event_index,
+                    split_map,
+                    sensor_filter="geos",
+                    prefer_regions=COASTAL_SATELLITE_REGIONS,
                 )
                 viirs_cid = select_representative_dev_config(
-                    pairs_index, event_index, split_map, sensor_filter="swath"
+                    pairs_index,
+                    event_index,
+                    split_map,
+                    sensor_filter="swath",
+                    prefer_regions=COASTAL_SATELLITE_REGIONS,
                 )
                 goes_shard = _ensure_pair_shard(
                     regime,
