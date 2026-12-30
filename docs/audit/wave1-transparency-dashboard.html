@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>TerraRoute Wave-1 — EDA, Georeferenced Orientation &amp; Progress Dashboard</title>
+<style>
+  :root {
+    --bg: #f8fafc; --card: #ffffff; --ink: #0f172a; --muted: #475569;
+    --border: #cbd5e1; --accent: #1d4ed8; --pass-bg: #dcfce7; --pass-ink: #166534;
+    --warn-bg: #fef3c7; --warn-ink: #92400e;
+  }
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+         background: var(--bg); color: var(--ink); margin: 0; line-height: 1.5; }
+  header { background: #0f172a; color: #f8fafc; padding: 28px 32px;
+            border-bottom: 4px solid #2563eb; }
+  header h1 { margin: 0 0 6px 0; font-size: 1.7rem; }
+  header p { margin: 4px 0; color: #cbd5e1; font-size: 0.95rem; }
+  main { max-width: 1280px; margin: 0 auto; padding: 24px 20px 60px; }
+  section { background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+            padding: 20px 24px; margin-bottom: 22px; }
+  h2 { margin: 0 0 12px 0; font-size: 1.25rem; color: #0f172a;
+       border-bottom: 2px solid #e2e8f0; padding-bottom: 6px; }
+  h3 { margin: 0 0 8px 0; font-size: 1.05rem; color: #1e293b; }
+  .banner { background: #eff6ff; border-left: 4px solid #2563eb; padding: 12px 16px;
+             border-radius: 6px; margin: 12px 0; font-size: 0.93rem; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.86rem; margin-top: 10px; }
+  th, td { border: 1px solid #e2e8f0; padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { background: #f1f5f9; font-weight: 700; color: #1e293b; }
+  code { background: #f1f5f9; padding: 1px 5px; border-radius: 4px; font-size: 0.82rem; }
+  pre { background: #0f172a; color: #e2e8f0; padding: 12px 14px; border-radius: 6px;
+         overflow-x: auto; font-size: 0.82rem; }
+  .badge { display: inline-block; padding: 2px 7px; border-radius: 999px;
+            font-size: 0.74rem; font-weight: 700; }
+  .badge.pass { background: var(--pass-bg); color: var(--pass-ink); }
+  .badge.warn { background: var(--warn-bg); color: var(--warn-ink); }
+  .fig-card { border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px;
+               margin-bottom: 18px; background: #ffffff; }
+  .fig-card img { width: 100%; height: auto; border: 1px solid #e2e8f0;
+                   border-radius: 6px; display: block; margin-top: 8px; }
+  .prov { font-size: 0.8rem; color: var(--muted); margin-top: 8px; word-break: break-all; }
+  .links-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+                 gap: 6px 18px; padding-left: 18px; font-size: 0.88rem; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+<header>
+  <h1>TerraRoute Wave-1 — Scientific Transparency, EDA &amp; Coastline Orientation Audit</h1>
+  <p>Pre-Freeze Verification Gate prior to Stage E4b Preregistration Lock
+     and Stage E5 Confirmatory Evaluation (AMS <em>AIES</em>)</p>
+  <p>Generated: <strong>December 29, 2026 at 10:23 PM CST</strong> &nbsp;|&nbsp;
+     Stage E0 Holdout SHA-256: <code>007924780b77b0775e42e2753e6877d2e14b91186b853878ba8564c4fce5904f</code></p>
+</header>
+<main>
+  <section>
+    <h2>1. Wave-1 Stage-by-Stage Progress Chart</h2>
+    <svg viewBox="0 0 1120 132" width="100%" role="img" aria-label="Wave-1 Progress">
+<line x1="75" y1="54" x2="1045" y2="54" stroke="#cbd5e1" stroke-width="4"/>
+<rect x="7.0" y="14" width="136" height="82" rx="10" fill="#dcfce7" stroke="#16a34a" stroke-width="2.2"/>
+<text x="75.0" y="37" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">E0</text>
+<text x="75.0" y="58" text-anchor="middle" font-size="11" fill="#1e293b">Holdout Freeze</text>
+<text x="75.0" y="80" text-anchor="middle" font-size="9.5" font-weight="700" fill="#16a34a">COMPLETE</text>
+<rect x="168.7" y="14" width="136" height="82" rx="10" fill="#dcfce7" stroke="#16a34a" stroke-width="2.2"/>
+<text x="236.7" y="37" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">E1</text>
+<text x="236.7" y="58" text-anchor="middle" font-size="11" fill="#1e293b">Vertex Estates</text>
+<text x="236.7" y="80" text-anchor="middle" font-size="9.5" font-weight="700" fill="#16a34a">COMPLETE</text>
+<rect x="330.3" y="14" width="136" height="82" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2.2"/>
+<text x="398.3" y="37" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">AUDIT</text>
+<text x="398.3" y="58" text-anchor="middle" font-size="11" fill="#1e293b">EDA &amp; Coastlines</text>
+<text x="398.3" y="80" text-anchor="middle" font-size="9.5" font-weight="700" fill="#d97706">ACTIVE GATE</text>
+<rect x="492.0" y="14" width="136" height="82" rx="10" fill="#dcfce7" stroke="#16a34a" stroke-width="2.2"/>
+<text x="560.0" y="37" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">E2-E4a</text>
+<text x="560.0" y="58" text-anchor="middle" font-size="11" fill="#1e293b">GBDT + H4 Env</text>
+<text x="560.0" y="80" text-anchor="middle" font-size="9.5" font-weight="700" fill="#16a34a">COMPLETE</text>
+<rect x="653.7" y="14" width="136" height="82" rx="10" fill="#dbeafe" stroke="#2563eb" stroke-width="2.2"/>
+<text x="721.7" y="37" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">E4b</text>
+<text x="721.7" y="58" text-anchor="middle" font-size="11" fill="#1e293b">Prereg Lock</text>
+<text x="721.7" y="80" text-anchor="middle" font-size="9.5" font-weight="700" fill="#2563eb">HELD (REVIEW)</text>
+<rect x="815.3" y="14" width="136" height="82" rx="10" fill="#f1f5f9" stroke="#64748b" stroke-width="2.2"/>
+<text x="883.3" y="37" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">E5</text>
+<text x="883.3" y="58" text-anchor="middle" font-size="11" fill="#1e293b">Confirmatory</text>
+<text x="883.3" y="80" text-anchor="middle" font-size="9.5" font-weight="700" fill="#64748b">PENDING</text>
+<rect x="977.0" y="14" width="136" height="82" rx="10" fill="#f1f5f9" stroke="#64748b" stroke-width="2.2"/>
+<text x="1045.0" y="37" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">#19</text>
+<text x="1045.0" y="58" text-anchor="middle" font-size="11" fill="#1e293b">AMS AIES Paper</text>
+<text x="1045.0" y="80" text-anchor="middle" font-size="9.5" font-weight="700" fill="#64748b">PENDING</text>
+</svg>
+    <div class="banner">
+      <strong>Strict Anti-Leakage Guarantee:</strong> Every table and figure below is computed
+      exclusively from <code>train</code> and <code>validation</code> splits. Held-out
+      <code>test</code> rows are counted strictly as metadata integers from
+      <code>split_assignments.csv</code> (zero <code>test</code> records read or plotted).
+      Stage E4b preregistration lock and Stage E5 confirmatory execution remain held pending
+      owner visual sign-off.
+    </div>
+  </section>
+
+  <section>
+    <h2>2. System Architecture &amp; Data Flow</h2>
+    <p>Matches <a href="https://github.com/aetherisvision/terraroute/blob/main/docs/ARCHITECTURE.md" target="_blank"
+       rel="noopener">docs/ARCHITECTURE.md</a>. Click any stage box to inspect its source.</p>
+    <svg viewBox="0 0 1120 128" width="100%" role="img" aria-label="Architecture Flow">
+<defs><marker id='arr' viewBox='0 0 10 10' refX='8' refY='5' markerWidth='6' markerHeight='6' orient='auto-start-reverse'><path d='M 0 1 L 10 5 L 0 9 z' fill='#475569'/></marker></defs>
+<a href="https://github.com/aetherisvision/terraroute/blob/main/src/terraroute/study/estates" target="_blank" rel="noopener">
+<rect x="20" y="24" width="185" height="76" rx="8" fill="#f8fafc" stroke="#1e40af" stroke-width="1.8"/>
+<text x="112.5" y="52" text-anchor="middle" font-size="12" font-weight="700" fill="#1e3a8a">Tier A &amp; B Estates</text>
+<text x="112.5" y="76" text-anchor="middle" font-size="9.2" fill="#334155">tier_a · hrrr · stage4 · mrms · mur</text>
+<text x="112.5" y="90" text-anchor="middle" font-size="8.5" fill="#2563eb">Open in GitHub ↗</text>
+</a>
+<line x1="205" y1="62.0" x2="236" y2="62.0" stroke="#475569" stroke-width="2" marker-end="url(#arr)"/>
+<a href="https://github.com/aetherisvision/terraroute/blob/main/src/terraroute/study/operators" target="_blank" rel="noopener">
+<rect x="240" y="24" width="185" height="76" rx="8" fill="#f8fafc" stroke="#1e40af" stroke-width="1.8"/>
+<text x="332.5" y="52" text-anchor="middle" font-size="12" font-weight="700" fill="#1e3a8a">Operators &amp; Support</text>
+<text x="332.5" y="76" text-anchor="middle" font-size="9.2" fill="#334155">projected · vector · geos · swath</text>
+<text x="332.5" y="90" text-anchor="middle" font-size="8.5" fill="#2563eb">Open in GitHub ↗</text>
+</a>
+<line x1="425" y1="62.0" x2="456" y2="62.0" stroke="#475569" stroke-width="2" marker-end="url(#arr)"/>
+<a href="https://github.com/aetherisvision/terraroute/blob/main/src/terraroute/study/features/frame.py" target="_blank" rel="noopener">
+<rect x="460" y="24" width="185" height="76" rx="8" fill="#f8fafc" stroke="#1e40af" stroke-width="1.8"/>
+<text x="552.5" y="52" text-anchor="middle" font-size="12" font-weight="700" fill="#1e3a8a">Schema 0.8 Contract</text>
+<text x="552.5" y="76" text-anchor="middle" font-size="9.2" fill="#334155">HoldoutGuard · source features</text>
+<text x="552.5" y="90" text-anchor="middle" font-size="8.5" fill="#2563eb">Open in GitHub ↗</text>
+</a>
+<line x1="645" y1="62.0" x2="676" y2="62.0" stroke="#475569" stroke-width="2" marker-end="url(#arr)"/>
+<a href="https://github.com/aetherisvision/terraroute/blob/main/src/terraroute/study/baselines/gradient_boosting.py" target="_blank" rel="noopener">
+<rect x="680" y="24" width="185" height="76" rx="8" fill="#f8fafc" stroke="#1e40af" stroke-width="1.8"/>
+<text x="772.5" y="52" text-anchor="middle" font-size="12" font-weight="700" fill="#1e3a8a">Model &amp; H4 Env</text>
+<text x="772.5" y="76" text-anchor="middle" font-size="9.2" fill="#334155">GBDT · physics_rule · Envelope</text>
+<text x="772.5" y="90" text-anchor="middle" font-size="8.5" fill="#2563eb">Open in GitHub ↗</text>
+</a>
+<line x1="865" y1="62.0" x2="896" y2="62.0" stroke="#475569" stroke-width="2" marker-end="url(#arr)"/>
+<a href="https://github.com/aetherisvision/terraroute/blob/main/src/terraroute/study/confirmatory_wave1.py" target="_blank" rel="noopener">
+<rect x="900" y="24" width="195" height="76" rx="8" fill="#f8fafc" stroke="#1e40af" stroke-width="1.8"/>
+<text x="997.5" y="52" text-anchor="middle" font-size="12" font-weight="700" fill="#1e3a8a">Prereg &amp; E5</text>
+<text x="997.5" y="76" text-anchor="middle" font-size="9.2" fill="#334155">freeze_wave1 → one-shot E5</text>
+<text x="997.5" y="90" text-anchor="middle" font-size="8.5" fill="#2563eb">Open in GitHub ↗</text>
+</a>
+</svg>
+  </section>
+
+  <section>
+    <h2>3. Descriptive Statistics &amp; Georeferenced Orientation Verification</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Regime / Variable</th>
+          <th>Train / Val Rows &amp; Families</th>
+          <th>Held-Out Test</th>
+          <th>Orientation Check</th>
+          <th>Geographic Extent</th>
+          <th>Coarse (min / med / max)</th>
+          <th>Fine Truth (min / med / max)</th>
+          <th>Val NRMSE (GBDT vs Phys)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td><strong>hrrr</strong><br><small>wind_10m (m/s)</small></td><td>5,148 / 1,872<br><small>Fam: 143 / 52 <span class="badge pass">K_g ≥ 30</span></small></td><td>0<br><small>count only (0 read)</small></td><td><span class="badge pass">PASS · N↑</span><br><small>ascending · [-180, 180]</small></td><td>[35.52, 36.98]°N<br>[-75.47, -74.03]°E</td><td>0.15 / 10.21 / 23.20<br><small>NaN: 0.0%</small></td><td>0.12 / 10.26 / 21.87<br><small>NaN: 0.0%</small></td><td>0.0606 vs 0.1036<br><small>ZR: 90.9% · Feas: 100%</small></td></tr>
+<tr><td><strong>stage4</strong><br><small>APCP_01H (mm)</small></td><td>2,214 / 774<br><small>Fam: 93 / 33 <span class="badge pass">K_g ≥ 30</span></small></td><td>0<br><small>count only (0 read)</small></td><td><span class="badge pass">PASS · N↑</span><br><small>ascending · [-180, 180]</small></td><td>[35.04, 36.42]°N<br>[-97.96, -96.62]°E</td><td>0.00 / 7.80 / 109.30<br><small>NaN: 0.0%</small></td><td>0.00 / 8.59 / 93.30<br><small>NaN: 0.0%</small></td><td>0.0765 vs 0.0765<br><small>ZR: 100.0% · Feas: 100%</small></td></tr>
+<tr><td><strong>mrms</strong><br><small>MultiSensor_QPE_01H_Pass2 (mm)</small></td><td>3,780 / 1,368<br><small>Fam: 153 / 60 <span class="badge pass">K_g ≥ 30</span></small></td><td>0<br><small>count only (0 read)</small></td><td><span class="badge pass">PASS · N↑</span><br><small>ascending · [-180, 180]</small></td><td>[41.51, 42.93]°N<br>[-85.99, -84.57]°E</td><td>0.00 / 9.70 / 32.50<br><small>NaN: 0.0%</small></td><td>0.00 / 9.70 / 31.53<br><small>NaN: 0.0%</small></td><td>0.0320 vs 0.0320<br><small>ZR: 100.0% · Feas: 100%</small></td></tr>
+<tr><td><strong>mur-sst</strong><br><small>analysed_sst (K)</small></td><td>3,168 / 1,056<br><small>Fam: 132 / 44 <span class="badge pass">K_g ≥ 30</span></small></td><td>0<br><small>count only (0 read)</small></td><td><span class="badge pass">PASS · N↑</span><br><small>ascending · [-180, 180]</small></td><td>[38.52, 39.92]°N<br>[-124.99, -123.58]°E</td><td>284.34 / 285.12 / 285.94<br><small>NaN: 11.7%</small></td><td>284.35 / 285.13 / 285.92<br><small>NaN: 13.0%</small></td><td>0.0229 vs 0.0314<br><small>ZR: 100.0% · Feas: 100%</small></td></tr>
+<tr><td><strong>satellite-swath</strong><br><small>abi_bt_ir (K)</small></td><td>384 / 132<br><small>Fam: 128 / 44 <span class="badge pass">K_g ≥ 30</span></small></td><td>40<br><small>count only (0 read)</small></td><td><span class="badge pass">PASS · N↑</span><br><small>ascending · [-180, 180]</small></td><td>[11.13, 18.66]°N<br>[-80.51, -69.49]°E</td><td>251.38 / 278.72 / 308.81<br><small>NaN: 0.0%</small></td><td>256.19 / 278.01 / 303.10<br><small>NaN: 0.0%</small></td><td>0.9787 vs 0.9844<br><small>ZR: 61.4% · Feas: 100%</small></td></tr>
+<tr><td><strong>tier-a-v2</strong><br><small>spectral_flux (mm/h)</small></td><td>36,276 / 11,871<br><small>Fam: 12092 / 3957 <span class="badge pass">K_g ≥ 30</span></small></td><td>0<br><small>count only (0 read)</small></td><td><span class="badge pass">PASS · N↑</span><br><small>ascending · [-180, 180]</small></td><td>[26.49, 32.80]°N<br>[-87.82, -81.51]°E</td><td>0.00 / 4.82 / 5.75<br><small>NaN: 0.0%</small></td><td>0.00 / 4.67 / 5.54<br><small>NaN: 0.0%</small></td><td>0.2412 vs 0.3163<br><small>ZR: 87.9% · Feas: 100%</small></td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>4. Georeferenced Coastline Verification &amp; Validation Figures</h2>
+    <article class="fig-card"><h3>JPL MUR SST v4.1 — 3-Window Coastal Land-Mask Verification</h3><p>Verifies true (lon, lat) north-up orientation and coastal land-mask alignment across all three Wave-1 coastal windows against Natural Earth 1:50m coastlines.</p><img src="figures/eda_map_mur_sst.png" alt="JPL MUR SST v4.1 — 3-Window Coastal Land-Mask Verification" loading="lazy"/><p class="prov"><strong>Source provenance:</strong> <code>https://harmony.earthdata.nasa.gov/C1996881146-POCLOUD/ogc-api-coverages/1.0.0/collections/analysed_sst,mask/coverage/rangeset?granuleId=G2028245428-POCLOUD&amp;subset=lat(38.5:40)&amp;subset=lon(-125:-123.5)&amp;format=application/x-netcdf4</code> | <strong>Manifest SHA-256:</strong> <code>8e182d0fa03f5ca52b1a6d0d…</code></p></article>
+<article class="fig-card"><h3>NOAA HRRR — CONUS Georeferenced Orientation Verification</h3><p>Side-by-side coarse source vs. fine target reference over CONUS with Natural Earth 1:50m coastlines and US state borders.</p><img src="figures/eda_map_hrrr.png" alt="NOAA HRRR — CONUS Georeferenced Orientation Verification" loading="lazy"/><p class="prov"><strong>Source provenance:</strong> <code>https://noaa-hrrr-bdp-pds.s3.amazonaws.com/hrrr.20231015/conus/hrrr.t00z.wrfsfcf00.grib2</code> | <strong>Manifest SHA-256:</strong> <code>76095244db020807c2a7416e…</code></p></article>
+<article class="fig-card"><h3>NCEP Stage IV — 24-h Precipitation Orientation Verification</h3><p>Side-by-side HRAP stereographic-to-WGS84 precipitation field verification with coastlines and US state borders.</p><img src="figures/eda_map_stage4.png" alt="NCEP Stage IV — 24-h Precipitation Orientation Verification" loading="lazy"/><p class="prov"><strong>Source provenance:</strong> <code>https://water.noaa.gov/resources/downloads/precip/stageIV/2022/08/30/st4_conus.2022083006.01h.grb2</code> | <strong>Manifest SHA-256:</strong> <code>0ad7ee346441ebfd3d54fc20…</code></p></article>
+<article class="fig-card"><h3>NOAA MRMS — Radar QPE Orientation Verification</h3><p>Side-by-side CONUS radar precipitation verification confirming north-up latitude alignment and active weather gradients.</p><img src="figures/eda_map_mrms.png" alt="NOAA MRMS — Radar QPE Orientation Verification" loading="lazy"/><p class="prov"><strong>Source provenance:</strong> <code>https://noaa-mrms-pds.s3.amazonaws.com/CONUS/MultiSensor_QPE_01H_Pass2_00.00/20210618/MRMS_MultiSensor_QPE_01H_Pass2_00.00_20210618-120000.grib2.gz</code> | <strong>Manifest SHA-256:</strong> <code>80983e10e4d466d2531de51f…</code></p></article>
+<article class="fig-card"><h3>GOES-18/19 ABI &amp; VIIRS Polar Swath — Georeferenced Verification</h3><p>Side-by-side geostationary ABI sector and polar-orbiting VIIRS swath plotted in true (lon, lat) with viewing zenith angle and limb/bowtie stretch metadata.</p><img src="figures/eda_map_satellite_swath.png" alt="GOES-18/19 ABI &amp; VIIRS Polar Swath — Georeferenced Verification" loading="lazy"/><p class="prov"><strong>Source provenance:</strong> <code>terraroute-satellite-swath/a51f215bcc64a7134d7dc0071f124417226a3d33737f12aa686c49c28f0c2003</code> | <strong>Manifest SHA-256:</strong> <code>6eb959fcf5bb0d64079a572d…</code></p></article>
+<article class="fig-card"><h3>Tier A v2 Analytic Benchmark — Field &amp; Distribution Diagnostic</h3><p>Analytic source vs. exact closed-form cell-average reference alongside empirical density comparison.</p><img src="figures/eda_map_tier_a_v2.png" alt="Tier A v2 Analytic Benchmark — Field &amp; Distribution Diagnostic" loading="lazy"/><p class="prov"><strong>Source provenance:</strong> <code>terraroute-spectral-v2/4a1a01f1ef38dad3e85782ceaec7ab4c79a741df4d921d7a85a22eefd96c8a73</code> | <strong>Manifest SHA-256:</strong> <code>b41b84fa6b69d22c1a31d04e…</code></p></article>
+<article class="fig-card"><h3>Stage E2–E4a Validation Diagnostics Across All 6 Regimes</h3><p>Four-panel validation summary: family support (K_g ≥ 30), mean NRMSE, mean regret, and zero-regret rate with 100% physical feasibility.</p><img src="figures/eda_validation_diagnostics.png" alt="Stage E2–E4a Validation Diagnostics Across All 6 Regimes" loading="lazy"/></article>
+  </section>
+
+  <section>
+    <h2>5. Active Cloud Storage Buckets, Provenance Checksums &amp; Commands</h2>
+    <p>Confirmatory archive (locked until Stage E5):
+       <a href="https://console.cloud.google.com/storage/browser/av-terraroute-wave1-confirmatory" target="_blank"
+          rel="noopener">gs://av-terraroute-wave1-confirmatory/ ↗</a></p>
+    <table>
+      <thead>
+        <tr>
+          <th>Regime</th>
+          <th>GCS Estate Bucket</th>
+          <th>GCS Model Bucket</th>
+          <th>Estate manifest.json SHA-256</th>
+          <th>GBDT Model SHA-256</th>
+          <th>H4 Envelope SHA-256</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td><strong>hrrr</strong></td><td><a href="https://console.cloud.google.com/storage/browser/av-terraroute-wave1-data/estates/wave1/hrrr" target="_blank" rel="noopener">estates/wave1/hrrr ↗</a></td><td><a href="https://console.cloud.google.com/storage/browser/av-terraroute-wave1-data/models/wave1/hrrr" target="_blank" rel="noopener">models/wave1/hrrr ↗</a></td><td><code>76095244db020807…</code></td><td><code>aadcb45e76d9e776…</code></td><td><code>2b9c4437e3977c47…</code></td></tr>
+<tr><td><strong>stage4</strong></td><td><a href="https://console.cloud.google.com/storage/browser/av-terraroute-wave1-data/estates/wave1/stage4" target="_blank" rel="noopener">estates/wave1/stage4 ↗</a></td><td><a href="https://console.cloud.google.com/storage/browser/av-terraroute-wave1-data/models/wave1/stage4" target="_blank" rel="noopener">models/wave1/stage4 ↗</a></td><td><code>0ad7ee346441ebfd…</code></td><td><code>d505fe9fbee90abb…</code></td><td><code>3cbabcda849b2447…</code></td></tr>
+<tr><td><strong>mrms</strong></td><td><a href="https://console.cloud.google.com/storage/browser/av-terraroute-wave1-data/estates/wave1/mrms" target="_blank" rel="noopener">estates/wave1/mrms ↗</a></td><td><a href="https://console.cloud.google.com/storage/browser/av-terraroute-wave1-data/models/wave1/mrms" target="_blank" rel="noopener">models/wave1/mrms ↗</a></td><td><code>80983e10e4d466d2…</code></td><td><code>370ad484e4c059bb…</code></td><td><code>bd0032a54e4bded9…</code></td></tr>
+<tr><td><strong>mur-sst</strong></td><td><a href="https://console.cloud.google.com/storage/browser/av-terraroute-wave1-data/estates/wave1/mur-sst" target="_blank" rel="noopener">estates/wave1/mur-sst ↗</a></td><td><a href="https://console.cloud.google.com/storage/browser/av-terraroute-wave1-data/models/wave1/mur-sst" target="_blank" rel="noopener">models/wave1/mur-sst ↗</a></td><td><code>8e182d0fa03f5ca5…</code></td><td><code>481ae189d22434fe…</code></td><td><code>b663899295333b01…</code></td></tr>
+<tr><td><strong>satellite-swath</strong></td><td><a href="https://console.cloud.google.com/storage/browser/av-terraroute-wave1-data/estates/wave1/satellite-swath" target="_blank" rel="noopener">estates/wave1/satellite-swath ↗</a></td><td><a href="https://console.cloud.google.com/storage/browser/av-terraroute-wave1-data/models/wave1/satellite-swath" target="_blank" rel="noopener">models/wave1/satellite-swath ↗</a></td><td><code>6eb959fcf5bb0d64…</code></td><td><code>67a99db008417823…</code></td><td><code>9008d61460f63e98…</code></td></tr>
+<tr><td><strong>tier-a-v2</strong></td><td><a href="https://console.cloud.google.com/storage/browser/av-terraroute-wave1-data/estates/wave1/tier-a-v2" target="_blank" rel="noopener">estates/wave1/tier-a-v2 ↗</a></td><td><a href="https://console.cloud.google.com/storage/browser/av-terraroute-wave1-data/models/wave1/tier-a-v2" target="_blank" rel="noopener">models/wave1/tier-a-v2 ↗</a></td><td><code>b41b84fa6b69d22c…</code></td><td><code>9ff245c98341166b…</code></td><td><code>2695b375cff6bc20…</code></td></tr>
+      </tbody>
+    </table>
+    <pre>gcloud storage ls gs://av-terraroute-wave1-data/estates/wave1/
+gcloud storage ls gs://av-terraroute-wave1-data/models/wave1/
+gcloud storage cat gs://av-terraroute-wave1-data/models/wave1/hrrr/e2_validation_report.json</pre>
+  </section>
+
+  <section>
+    <h2>6. Codebase, ATBD &amp; Test Links</h2>
+    <ul class="links-grid">
+      <li><a href="https://github.com/aetherisvision/terraroute/blob/main/docs/ARCHITECTURE.md" target="_blank" rel="noopener">Architecture &amp; Data Flow</a> <code>docs/ARCHITECTURE.md</code></li>
+<li><a href="https://github.com/aetherisvision/terraroute/blob/main/docs/atbd/wave1-execution-ledger.md" target="_blank" rel="noopener">Wave-1 Execution Ledger (ATBD)</a> <code>docs/atbd/wave1-execution-ledger.md</code></li>
+<li><a href="https://github.com/aetherisvision/terraroute/blob/main/data/holdout/holdout-wave1.json" target="_blank" rel="noopener">Stage E0 Holdout Manifest</a> <code>data/holdout/holdout-wave1.json</code></li>
+<li><a href="https://github.com/aetherisvision/terraroute/blob/main/docs/atbd/wave1-e4b-e5-confirmatory.md" target="_blank" rel="noopener">Stage E4b–E5 Confirmatory ATBD</a> <code>docs/atbd/wave1-e4b-e5-confirmatory.md</code></li>
+<li><a href="https://github.com/aetherisvision/terraroute/blob/main/src/terraroute/study/operators/projected.py" target="_blank" rel="noopener">Operators: Projected &amp; Geographic</a> <code>src/terraroute/study/operators/projected.py</code></li>
+<li><a href="https://github.com/aetherisvision/terraroute/blob/main/src/terraroute/study/operators/swath.py" target="_blank" rel="noopener">Operators: Satellite &amp; Swath</a> <code>src/terraroute/study/operators/swath.py</code></li>
+<li><a href="https://github.com/aetherisvision/terraroute/blob/main/src/terraroute/study/estates/hrrr_stage4_cases.py" target="_blank" rel="noopener">Estates: HRRR &amp; Stage IV</a> <code>src/terraroute/study/estates/hrrr_stage4_cases.py</code></li>
+<li><a href="https://github.com/aetherisvision/terraroute/blob/main/src/terraroute/study/estates/mrms_scaleup.py" target="_blank" rel="noopener">Estates: MRMS Scale-Up</a> <code>src/terraroute/study/estates/mrms_scaleup.py</code></li>
+<li><a href="https://github.com/aetherisvision/terraroute/blob/main/src/terraroute/study/estates/mur_sst_cases.py" target="_blank" rel="noopener">Estates: JPL MUR SST v4.1</a> <code>src/terraroute/study/estates/mur_sst_cases.py</code></li>
+<li><a href="https://github.com/aetherisvision/terraroute/blob/main/src/terraroute/study/estates/satellite_swath.py" target="_blank" rel="noopener">Estates: Satellite Swath</a> <code>src/terraroute/study/estates/satellite_swath.py</code></li>
+<li><a href="https://github.com/aetherisvision/terraroute/blob/main/src/terraroute/study/estates/tier_a_spectral.py" target="_blank" rel="noopener">Estates: Tier A v2 Spectral</a> <code>src/terraroute/study/estates/tier_a_spectral.py</code></li>
+<li><a href="https://github.com/aetherisvision/terraroute/blob/main/src/terraroute/study/baselines/gradient_boosting.py" target="_blank" rel="noopener">Model: Quantile GBDT</a> <code>src/terraroute/study/baselines/gradient_boosting.py</code></li>
+<li><a href="https://github.com/aetherisvision/terraroute/blob/main/src/terraroute/study/baselines/physics_rule.py" target="_blank" rel="noopener">Model: Physics Rule Constraints</a> <code>src/terraroute/study/baselines/physics_rule.py</code></li>
+<li><a href="https://github.com/aetherisvision/terraroute/blob/main/src/terraroute/study/calibration/tolerance_levels.py" target="_blank" rel="noopener">Calibration: Tolerance Levels</a> <code>src/terraroute/study/calibration/tolerance_levels.py</code></li>
+<li><a href="https://github.com/aetherisvision/terraroute/blob/main/src/terraroute/study/envelope/ensemble_spread.py" target="_blank" rel="noopener">Envelope: 3-Part H4 Applicability</a> <code>src/terraroute/study/envelope/ensemble_spread.py</code></li>
+<li><a href="https://github.com/aetherisvision/terraroute/blob/main/src/terraroute/lifecycle/drift.py" target="_blank" rel="noopener">Lifecycle &amp; Drift Monitor</a> <code>src/terraroute/lifecycle/drift.py</code></li>
+<li><a href="https://github.com/aetherisvision/terraroute/blob/main/scripts/generate_wave1_eda_audit.py" target="_blank" rel="noopener">Audit Generator Script</a> <code>scripts/generate_wave1_eda_audit.py</code></li>
+<li><a href="https://github.com/aetherisvision/terraroute/blob/main/tests/test_generate_wave1_eda_audit.py" target="_blank" rel="noopener">Audit Anti-Leakage Test Suite</a> <code>tests/test_generate_wave1_eda_audit.py</code></li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

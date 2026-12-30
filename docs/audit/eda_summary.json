@@ -1,0 +1,381 @@
+{
+  "anti_leakage_policy": "train_and_validation_only_test_split_strictly_refused",
+  "gcs_bucket": "gs://av-terraroute-wave1-data",
+  "generated_at_central": "December 29, 2026 at 10:23 PM CST",
+  "holdout_manifest_sha256": "007924780b77b0775e42e2753e6877d2e14b91186b853878ba8564c4fce5904f",
+  "regimes": {
+    "hrrr": {
+      "coarse_stats": {
+        "finite_fraction": 1.0,
+        "max": 23.202138268094394,
+        "mean": 10.355308039154469,
+        "median": 10.212619474710525,
+        "min": 0.14501845530816637,
+        "nan_mask_fraction": 0.0,
+        "p05": 2.0088604150881197,
+        "p95": 18.18167596050419
+      },
+      "dst_crs": "EPSG:4326",
+      "fine_truth_stats": {
+        "finite_fraction": 1.0,
+        "max": 21.868126015697932,
+        "mean": 10.331936278210787,
+        "median": 10.259511986957602,
+        "min": 0.12057157777228904,
+        "nan_mask_fraction": 0.0,
+        "p05": 1.9921868173499142,
+        "p95": 18.04821698894783
+      },
+      "k_g_ge_30": true,
+      "orientation": {
+        "lat_max": 36.9765625,
+        "lat_min": 35.5234375,
+        "lat_monotonic": "ascending",
+        "lon_convention": "[-180, 180]",
+        "lon_max": -74.02678571428572,
+        "lon_min": -75.47321428571428,
+        "north_up_verified": true,
+        "source_lat_monotonic": "ascending",
+        "source_north_up_verified": true
+      },
+      "sample_config_id": "hrrr-wind10m-wave1-dev-sst-mid-atlantic-bight-20231015T00-coarsening-f2",
+      "sample_identity_url": "https://noaa-hrrr-bdp-pds.s3.amazonaws.com/hrrr.20231015/conus/hrrr.t00z.wrfsfcf00.grib2",
+      "semantics": "vector",
+      "sha256": {
+        "estate_manifest": "76095244db020807c2a7416ec8429beffa820a523fa098281a249e006876bc20",
+        "gbdt_model": "aadcb45e76d9e776557f8bba6eee0bffee7fd129e50fee2a5395bfb9ffd91234",
+        "h4_envelope": "2b9c4437e3977c470fda1dbcf64ec1bf1d1d67f8c789b58bb80b79e85339ae7a"
+      },
+      "split_source": "deterministic_family_hash",
+      "src_crs": "+proj=lcc +lat_1=38.5 +lat_2=38.5 +lat_0=38.5 +lon_0=-97.5 +a=6371229.0 +b=6371229.0 +nadgrids=@null +units=m +no_defs",
+      "test_count_only": 0,
+      "train_families": 143,
+      "train_rows": 5148,
+      "units": "m/s",
+      "validation_families": 52,
+      "validation_metrics": {
+        "gbdt_feasible_rate": 1.0,
+        "gbdt_mean_nrmse": 0.06057567142120036,
+        "gbdt_mean_regret": 0.0002772084905810262,
+        "gbdt_zero_regret_rate": 0.9090909090909091,
+        "n_val_configs": 572,
+        "physics_mean_nrmse": 0.10358883438195693,
+        "physics_mean_regret": 0.0432903714513376,
+        "physics_zero_regret_rate": 0.7727272727272727
+      },
+      "validation_rows": 1872,
+      "variable": "wind_10m"
+    },
+    "mrms": {
+      "coarse_stats": {
+        "finite_fraction": 1.0,
+        "max": 32.5,
+        "mean": 10.32620563271605,
+        "median": 9.700000000000001,
+        "min": 0.0,
+        "nan_mask_fraction": 0.0,
+        "p05": 2.4000000000000004,
+        "p95": 20.400000000000002
+      },
+      "dst_crs": "EPSG:4326",
+      "fine_truth_stats": {
+        "finite_fraction": 1.0,
+        "max": 31.525033664970337,
+        "mean": 10.32620593783413,
+        "median": 9.69998017601759,
+        "min": 0.0,
+        "nan_mask_fraction": 0.0,
+        "p05": 2.3999966405800963,
+        "p95": 20.400046256778374
+      },
+      "k_g_ge_30": true,
+      "orientation": {
+        "lat_max": 42.930000344812804,
+        "lat_min": 41.51000038539582,
+        "lat_monotonic": "ascending",
+        "lon_convention": "[-180, 180]",
+        "lon_max": -84.57000129804257,
+        "lon_min": -85.99000125746535,
+        "north_up_verified": true,
+        "source_lat_monotonic": "ascending",
+        "source_north_up_verified": true
+      },
+      "sample_config_id": "mrms-wave1-dev-great-lakes-20210618T12-coarsening-f2",
+      "sample_identity_url": "https://noaa-mrms-pds.s3.amazonaws.com/CONUS/MultiSensor_QPE_01H_Pass2_00.00/20210618/MRMS_MultiSensor_QPE_01H_Pass2_00.00_20210618-120000.grib2.gz",
+      "semantics": "flux_extensive",
+      "sha256": {
+        "estate_manifest": "80983e10e4d466d2531de51fc9ba84ae840179ef2db7c035270f639ec4a092ba",
+        "gbdt_model": "370ad484e4c059bb7b256262bba9986885233fbcfa898f7fe590989ca132d9be",
+        "h4_envelope": "bd0032a54e4bded9ea3fffd9c3cbe73ab288b44040681b4b932ab20e7f118b14"
+      },
+      "split_source": "deterministic_family_hash",
+      "src_crs": "EPSG:4326",
+      "test_count_only": 0,
+      "train_families": 153,
+      "train_rows": 3780,
+      "units": "mm",
+      "validation_families": 60,
+      "validation_metrics": {
+        "gbdt_feasible_rate": 1.0,
+        "gbdt_mean_nrmse": 0.03200233679354285,
+        "gbdt_mean_regret": 0.0,
+        "gbdt_zero_regret_rate": 1.0,
+        "n_val_configs": 380,
+        "physics_mean_nrmse": 0.03200233679354285,
+        "physics_mean_regret": 0.0,
+        "physics_zero_regret_rate": 1.0
+      },
+      "validation_rows": 1368,
+      "variable": "MultiSensor_QPE_01H_Pass2"
+    },
+    "mur-sst": {
+      "coarse_stats": {
+        "finite_fraction": 0.8830536265432098,
+        "max": 285.94199999999995,
+        "mean": 285.16288313035875,
+        "median": 285.12399999999997,
+        "min": 284.34299999999996,
+        "nan_mask_fraction": 0.11694637345679015,
+        "p05": 284.597,
+        "p95": 285.79699999999997
+      },
+      "dst_crs": "EPSG:4326",
+      "fine_truth_stats": {
+        "finite_fraction": 0.8695987654320988,
+        "max": 285.9176247774328,
+        "mean": 285.17201342906907,
+        "median": 285.12943623964503,
+        "min": 284.35012467761896,
+        "nan_mask_fraction": 0.1304012345679012,
+        "p05": 284.63817011182965,
+        "p95": 285.7915805340172
+      },
+      "k_g_ge_30": true,
+      "orientation": {
+        "lat_max": 39.915000915527344,
+        "lat_min": 38.515000343322754,
+        "lat_monotonic": "ascending",
+        "lon_convention": "[-180, 180]",
+        "lon_max": -123.58499908447266,
+        "lon_min": -124.98500061035156,
+        "north_up_verified": true,
+        "source_lat_monotonic": "ascending",
+        "source_north_up_verified": true
+      },
+      "sample_config_id": "mur-sst-wave1-dev-sst-norcal-upwelling-20200105T00-coarsening-f4",
+      "sample_identity_url": "https://harmony.earthdata.nasa.gov/C1996881146-POCLOUD/ogc-api-coverages/1.0.0/collections/analysed_sst,mask/coverage/rangeset?granuleId=G2028245428-POCLOUD&subset=lat(38.5:40)&subset=lon(-125:-123.5)&format=application/x-netcdf4",
+      "semantics": "smooth_intensive",
+      "sha256": {
+        "estate_manifest": "8e182d0fa03f5ca52b1a6d0dfecadddf86abd6e1a6d349c31a025f1d7509ef41",
+        "gbdt_model": "481ae189d22434fe4feb55d56fcbacaaeadf21404f1ee29dbaf06e01135b161c",
+        "h4_envelope": "b663899295333b0168489e33e122f4934287a2e42a0c86f46bc189c6d75c2970"
+      },
+      "split_source": "deterministic_family_hash",
+      "src_crs": "EPSG:4326",
+      "test_count_only": 0,
+      "train_families": 132,
+      "train_rows": 3168,
+      "units": "K",
+      "validation_families": 44,
+      "validation_metrics": {
+        "gbdt_feasible_rate": 1.0,
+        "gbdt_mean_nrmse": 0.02288206460916091,
+        "gbdt_mean_regret": 0.0,
+        "gbdt_zero_regret_rate": 1.0,
+        "n_val_configs": 352,
+        "physics_mean_nrmse": 0.03139181696378082,
+        "physics_mean_regret": 0.008509752354619921,
+        "physics_zero_regret_rate": 0.5
+      },
+      "validation_rows": 1056,
+      "variable": "analysed_sst"
+    },
+    "satellite-swath": {
+      "coarse_stats": {
+        "finite_fraction": 1.0,
+        "max": 308.81450589276204,
+        "mean": 278.2720477895382,
+        "median": 278.7210596245754,
+        "min": 251.37946075312752,
+        "nan_mask_fraction": 0.0,
+        "p05": 264.6171164974578,
+        "p95": 293.3901592879285
+      },
+      "dst_crs": "EPSG:4326",
+      "fine_truth_stats": {
+        "finite_fraction": 1.0,
+        "max": 303.1036755611997,
+        "mean": 278.3275369661792,
+        "median": 278.01021409568904,
+        "min": 256.19340289377124,
+        "nan_mask_fraction": 0.0,
+        "p05": 265.52536721017225,
+        "p95": 294.0520977682066
+      },
+      "k_g_ge_30": true,
+      "orientation": {
+        "lat_max": 18.664748386597573,
+        "lat_min": 11.131561566301468,
+        "lat_monotonic": "ascending",
+        "lon_convention": "[-180, 180]",
+        "lon_max": -69.49404883074523,
+        "lon_min": -80.50595116925477,
+        "north_up_verified": true,
+        "source_lat_monotonic": "ascending",
+        "source_north_up_verified": true
+      },
+      "sample_config_id": "sat-goes19-low_vza-coarsening-f2-0024",
+      "sample_identity_url": "terraroute-satellite-swath/a51f215bcc64a7134d7dc0071f124417226a3d33737f12aa686c49c28f0c2003",
+      "semantics": "smooth_intensive",
+      "sha256": {
+        "estate_manifest": "6eb959fcf5bb0d64079a572deb320a3a983616f772d774f1a125146807ea62e9",
+        "gbdt_model": "67a99db008417823dae0d90573fb2b76380515dccdf009750970ac96c516df2c",
+        "h4_envelope": "9008d61460f63e98ce94ab17c08d014d84b99ef08056f2c826ec236639845cb9"
+      },
+      "split_source": "split_assignments.csv",
+      "src_crs": "+proj=geos +h=35786023.0 +lon_0=-75.0 +sweep=x +a=6378137.0 +b=6356752.31414 +units=m +no_defs",
+      "test_count_only": 40,
+      "train_families": 128,
+      "train_rows": 384,
+      "units": "K",
+      "validation_families": 44,
+      "validation_metrics": {
+        "gbdt_feasible_rate": 1.0,
+        "gbdt_mean_nrmse": 0.9787077016282493,
+        "gbdt_mean_regret": 0.006130608748996042,
+        "gbdt_zero_regret_rate": 0.6136363636363636,
+        "n_val_configs": 44,
+        "physics_mean_nrmse": 0.9844276730563163,
+        "physics_mean_regret": 0.01185058017706317,
+        "physics_zero_regret_rate": 0.6818181818181818
+      },
+      "validation_rows": 132,
+      "variable": "abi_bt_ir"
+    },
+    "stage4": {
+      "coarse_stats": {
+        "finite_fraction": 1.0,
+        "max": 109.30000000000001,
+        "mean": 15.096875,
+        "median": 7.800000000000001,
+        "min": 0.0,
+        "nan_mask_fraction": 0.0,
+        "p05": 0.1,
+        "p95": 51.900000000000006
+      },
+      "dst_crs": "EPSG:4326",
+      "fine_truth_stats": {
+        "finite_fraction": 1.0,
+        "max": 93.2987551379772,
+        "mean": 15.09691912288842,
+        "median": 8.588369446730733,
+        "min": 0.0,
+        "nan_mask_fraction": 0.0,
+        "p05": 0.223712957686455,
+        "p95": 48.82218349349753
+      },
+      "k_g_ge_30": true,
+      "orientation": {
+        "lat_max": 36.42435504064437,
+        "lat_min": 35.036521924119086,
+        "lat_monotonic": "ascending",
+        "lon_convention": "[-180, 180]",
+        "lon_max": -96.62485720833264,
+        "lon_min": -97.95564055510751,
+        "north_up_verified": true,
+        "source_lat_monotonic": "ascending",
+        "source_north_up_verified": true
+      },
+      "sample_config_id": "stage4-wave1-dev-southern-plains-20220830T06-coarsening-f2",
+      "sample_identity_url": "https://water.noaa.gov/resources/downloads/precip/stageIV/2022/08/30/st4_conus.2022083006.01h.grb2",
+      "semantics": "flux_extensive",
+      "sha256": {
+        "estate_manifest": "0ad7ee346441ebfd3d54fc20d7feb0ef18c55d24cb077cddbf4e119070b94a6a",
+        "gbdt_model": "d505fe9fbee90abb54fd42c26737e46ecb3b81bc54e38880311d43088fd9a39e",
+        "h4_envelope": "3cbabcda849b2447fd94451e46cfcd824eed63bceb55bb2685f114e562877388"
+      },
+      "split_source": "deterministic_family_hash",
+      "src_crs": "+proj=stere +lat_0=90.0 +lat_ts=60.0 +lon_0=-105.0 +a=6371200.0 +b=6371200.0 +nadgrids=@null +units=m +no_defs",
+      "test_count_only": 0,
+      "train_families": 93,
+      "train_rows": 2214,
+      "units": "mm",
+      "validation_families": 33,
+      "validation_metrics": {
+        "gbdt_feasible_rate": 1.0,
+        "gbdt_mean_nrmse": 0.07645755143530152,
+        "gbdt_mean_regret": 0.0,
+        "gbdt_zero_regret_rate": 1.0,
+        "n_val_configs": 215,
+        "physics_mean_nrmse": 0.07645755143530152,
+        "physics_mean_regret": 0.0,
+        "physics_zero_regret_rate": 1.0
+      },
+      "validation_rows": 774,
+      "variable": "APCP_01H"
+    },
+    "tier-a-v2": {
+      "coarse_stats": {
+        "finite_fraction": 1.0,
+        "max": 5.747134362162294,
+        "mean": 3.5084706859522217,
+        "median": 4.819124361845762,
+        "min": 0.0,
+        "nan_mask_fraction": 0.0,
+        "p05": 0.0,
+        "p95": 5.3394347080130045
+      },
+      "dst_crs": "EPSG:4326",
+      "fine_truth_stats": {
+        "finite_fraction": 1.0,
+        "max": 5.541447418517452,
+        "mean": 3.5085281534930575,
+        "median": 4.672402485180096,
+        "min": 0.0,
+        "nan_mask_fraction": 0.0,
+        "p05": 0.0,
+        "p95": 5.306878356427463
+      },
+      "k_g_ge_30": true,
+      "orientation": {
+        "lat_max": 32.80096051565046,
+        "lat_min": 26.48721025795288,
+        "lat_monotonic": "ascending",
+        "lon_convention": "[-180, 180]",
+        "lon_max": -81.50646395371257,
+        "lon_min": -87.82021421141013,
+        "north_up_verified": true,
+        "source_lat_monotonic": "ascending",
+        "source_north_up_verified": true
+      },
+      "sample_config_id": "tiera-v2-latlon-fluxextensive-coarsening-f2-20261228-00003",
+      "sample_identity_url": "terraroute-spectral-v2/4a1a01f1ef38dad3e85782ceaec7ab4c79a741df4d921d7a85a22eefd96c8a73",
+      "semantics": "flux_extensive",
+      "sha256": {
+        "estate_manifest": "b41b84fa6b69d22c1a31d04ee3935f69fb2b488473a234fe6005b3c2801f841d",
+        "gbdt_model": "9ff245c98341166b9c860e035a13bfa03a92d72d99e9efee5bcacf77dde7c3b7",
+        "h4_envelope": "2695b375cff6bc20a95903b9f77dad7e70d13595e1ae13a388a88897aff5a0ed"
+      },
+      "split_source": "deterministic_family_hash",
+      "src_crs": "EPSG:4326",
+      "test_count_only": 0,
+      "train_families": 12092,
+      "train_rows": 36276,
+      "units": "mm/h",
+      "validation_families": 3957,
+      "validation_metrics": {
+        "gbdt_feasible_rate": 1.0,
+        "gbdt_mean_nrmse": 0.24118341412313424,
+        "gbdt_mean_regret": 0.0008988166512926124,
+        "gbdt_zero_regret_rate": 0.8786959818043972,
+        "n_val_configs": 3957,
+        "physics_mean_nrmse": 0.31628623198561245,
+        "physics_mean_regret": 0.07600163451377086,
+        "physics_zero_regret_rate": 0.658327015415719
+      },
+      "validation_rows": 11871,
+      "variable": "spectral_flux"
+    }
+  },
+  "schema_version": "terraroute-wave1-eda-audit/1"
+}
