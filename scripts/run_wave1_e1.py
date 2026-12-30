@@ -44,9 +44,14 @@ from terraroute.study.estates.mur_sst_cases import (
 )
 from terraroute.study.estates.mur_sst_cases import write_mur_sst_estate
 from terraroute.study.estates.satellite_swath import (
-    DEFAULT_N_SATELLITE_CASES,
-    generate_satellite_swath_cases,
+    DEFAULT_GOES16_MONTHS,
+    DEFAULT_GOES18_MONTHS,
+    DEFAULT_VIIRS_MONTHS,
+    ingest_satellite_swath_cases,
     write_satellite_swath_estate,
+)
+from terraroute.study.estates.satellite_swath import (
+    Opener as SatelliteOpener,
 )
 from terraroute.study.estates.tier_a_spectral import TierAV2Generator
 from terraroute.study.holdout_wave1 import Wave1HoldoutGuard, load_frozen_wave1
@@ -594,14 +599,26 @@ def run_mur_sst(
 
 
 def run_satellite_swath(
+    guard: Wave1HoldoutGuard,
     out_dir: Path,
+    cache_dir: Path,
     *,
-    n_satellite_cases: int = DEFAULT_N_SATELLITE_CASES,
+    goes16_months: int = DEFAULT_GOES16_MONTHS,
+    goes18_months: int = DEFAULT_GOES18_MONTHS,
+    viirs_months: int = DEFAULT_VIIRS_MONTHS,
     seed: int = 20261228,
     cases_per_shard: int = 32,
+    opener: SatelliteOpener | None = None,
 ) -> dict[str, Any]:
-    """Generate the GOES-18/19 ABI + VIIRS polar swath Schema 0.8 benchmark estate."""
-    cases, split_df = generate_satellite_swath_cases(n_cases=n_satellite_cases, seed=seed)
+    """Ingest real NOAA GOES-16/18 ABI and NOAA-20 VIIRS observations into Schema 0.8."""
+    cases, split_df, ingest_stats = ingest_satellite_swath_cases(
+        guard,
+        cache_dir,
+        opener=opener,
+        goes16_months=goes16_months,
+        goes18_months=goes18_months,
+        viirs_months=viirs_months,
+    )
     export = write_satellite_swath_estate(
         out_dir,
         cases,
@@ -616,6 +633,7 @@ def run_satellite_swath(
         "total_objects": export.n_objects,
         "split_family_counts": export.split_family_counts,
         "sensor_counts": export.sensor_counts,
+        "ingest_stats": ingest_stats,
         "seed": seed,
         "cases_per_shard": cases_per_shard,
     }
@@ -661,10 +679,22 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--seed", type=int, default=20261228)
     parser.add_argument("--n-cases", type=int, default=20160, help="Tier A v2 case count.")
     parser.add_argument(
-        "--n-satellite-cases",
+        "--goes16-months",
         type=int,
-        default=DEFAULT_N_SATELLITE_CASES,
-        help="GOES-18/19 ABI + VIIRS polar swath benchmark case/family count.",
+        default=DEFAULT_GOES16_MONTHS,
+        help="GOES-16 ABI Band 13 monthly samples (2020-2025, default: 60).",
+    )
+    parser.add_argument(
+        "--goes18-months",
+        type=int,
+        default=DEFAULT_GOES18_MONTHS,
+        help="GOES-18 ABI Band 13 monthly samples (2023-2025, default: 36).",
+    )
+    parser.add_argument(
+        "--viirs-months",
+        type=int,
+        default=DEFAULT_VIIRS_MONTHS,
+        help="NOAA-20 VIIRS Band I5 monthly sample days (2021-2025, default: 48).",
     )
     parser.add_argument(
         "--target-events",
@@ -768,7 +798,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     elif args.regime == "satellite-swath":
         summary = run_satellite_swath(
-            out_dir, n_satellite_cases=args.n_satellite_cases, seed=args.seed
+            guard,
+            out_dir,
+            cache_dir,
+            goes16_months=args.goes16_months,
+            goes18_months=args.goes18_months,
+            viirs_months=args.viirs_months,
+            seed=args.seed,
         )
     else:
         summary = run_mur_sst(

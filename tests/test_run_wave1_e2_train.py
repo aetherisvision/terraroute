@@ -9,7 +9,10 @@ from pathlib import Path
 
 from terraroute.study.estates.hrrr_stage4_cases import write_wave1_sharded_estate
 from terraroute.study.estates.satellite_swath import (
-    generate_satellite_swath_cases,
+    GOES16_S3_BUCKET_URL,
+    GOES18_S3_BUCKET_URL,
+    NOAA20_VIIRS_S3_BUCKET_URL,
+    ingest_satellite_swath_cases,
     write_satellite_swath_estate,
 )
 from terraroute.study.estates.tier_a_spectral import TierAV2Generator
@@ -98,10 +101,94 @@ def test_end_to_end_e2_train_and_h4_envelope_offline(tmp_path: Path) -> None:
 
 
 def test_satellite_swath_e2_train_and_h4_envelope_offline(tmp_path: Path) -> None:
+    _sat_spec = importlib.util.spec_from_file_location(
+        "test_estates_satellite_swath_helpers_e2",
+        Path(__file__).resolve().parent / "test_estates_satellite_swath.py",
+    )
+    assert _sat_spec is not None and _sat_spec.loader is not None
+    _sat_mod = importlib.util.module_from_spec(_sat_spec)
+    _sat_spec.loader.exec_module(_sat_mod)
+    _write_fixture_goes_nc = _sat_mod._write_fixture_goes_nc
+    _write_fixture_viirs_pair = _sat_mod._write_fixture_viirs_pair
+
     assert "satellite-swath" in run_e2.DEFAULT_REGIMES
-    cases, split_df = generate_satellite_swath_cases(24, seed=20261228)
+    manifest = load_frozen_wave1(Path(__file__).resolve().parents[1] / "data" / "holdout")
+    guard = Wave1HoldoutGuard(manifest)
+
+    g16_bytes = _write_fixture_goes_nc(
+        tmp_path / "g16.nc",
+        subsat_lon=-75.0,
+        lon_bounds=(-91.0, -73.0),
+        lat_bounds=(28.0, 43.5),
+        nx=64,
+        ny=64,
+    ).read_bytes()
+    g18_bytes = _write_fixture_goes_nc(
+        tmp_path / "g18.nc",
+        subsat_lon=-137.0,
+        lon_bounds=(-125.5, -120.5),
+        lat_bounds=(38.0, 41.0),
+        nx=64,
+        ny=64,
+    ).read_bytes()
+    sdr_p, geo_p = _write_fixture_viirs_pair(
+        tmp_path / "svi05.h5",
+        tmp_path / "gitco.h5",
+        lon_bounds=(-90.5, -89.0),
+        lat_bounds=(28.5, 30.0),
+        n_along=64,
+        n_across=64,
+    )
+    sdr_bytes, geo_bytes = sdr_p.read_bytes(), geo_p.read_bytes()
+
+    def _xml(keys: list[str]) -> bytes:
+        items = "".join(f"<Contents><Key>{k}</Key></Contents>" for k in keys)
+        return (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">'
+            f"{items}</ListBucketResult>"
+        ).encode()
+
+    def fake_opener(url: str) -> bytes:
+        if "list-type=2" in url:
+            if GOES16_S3_BUCKET_URL in url:
+                return _xml(["ABI-L2-CMIPC/2024/167/18/OR_ABI-L2-CMIPC-M6C13_G16_test.nc"])
+            if GOES18_S3_BUCKET_URL in url:
+                return _xml(["ABI-L2-CMIPC/2024/167/18/OR_ABI-L2-CMIPC-M6C13_G18_test.nc"])
+            if NOAA20_VIIRS_S3_BUCKET_URL in url and "VIIRS-I5-SDR" in url:
+                return _xml(
+                    ["VIIRS-I5-SDR/2024/06/15/SVI05_j01_d20240615_t1830000_e1831250_b34000_ops.h5"]
+                )
+            if NOAA20_VIIRS_S3_BUCKET_URL in url and "VIIRS-IMG-GEO-TC" in url:
+                return _xml(
+                    [
+                        "VIIRS-IMG-GEO-TC/2024/06/15/"
+                        "GITCO_j01_d20240615_t1830000_e1831250_b34000_ops.h5"
+                    ]
+                )
+            return _xml([])
+        if GOES16_S3_BUCKET_URL in url:
+            return g16_bytes
+        if GOES18_S3_BUCKET_URL in url:
+            return g18_bytes
+        if "SVI05" in url:
+            return sdr_bytes
+        return geo_bytes
+
+    cases, split_df, _ = ingest_satellite_swath_cases(
+        guard,
+        tmp_path / "cache",
+        opener=fake_opener,
+        goes16_months=6,
+        goes18_months=4,
+        viirs_months=4,
+        operations=("coarsening-f2",),
+        fine_size=64,
+        coarse_size=32,
+        viirs_stride=1,
+    )
     estate_dir = tmp_path / "sat_estate"
-    write_satellite_swath_estate(estate_dir, cases, split_df, seed=20261228, cases_per_shard=12)
+    write_satellite_swath_estate(estate_dir, cases, split_df, seed=20261228, cases_per_shard=16)
     out_dir = tmp_path / "sat_models"
     rc = run_e2.main(
         [

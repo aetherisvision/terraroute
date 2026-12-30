@@ -183,10 +183,99 @@ def test_mur_cmr_opener_selects_exact_day_granule() -> None:
     assert [e["id"] for e in filtered["feed"]["entry"]] == ["G1-POCLOUD"]
 
 
-def test_satellite_swath_cli_smoke_skip_upload_and_prefreeze_defaults(tmp_path: Path) -> None:
+def test_satellite_swath_cli_smoke_skip_upload_and_prefreeze_defaults(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _sat_spec = importlib.util.spec_from_file_location(
+        "test_estates_satellite_swath_helpers",
+        Path(__file__).resolve().parent / "test_estates_satellite_swath.py",
+    )
+    assert _sat_spec is not None and _sat_spec.loader is not None
+    _sat_mod = importlib.util.module_from_spec(_sat_spec)
+    _sat_spec.loader.exec_module(_sat_mod)
+    _write_fixture_goes_nc = _sat_mod._write_fixture_goes_nc
+    _write_fixture_viirs_pair = _sat_mod._write_fixture_viirs_pair
+    from terraroute.study.estates.satellite_swath import (
+        GOES16_S3_BUCKET_URL,
+        GOES18_S3_BUCKET_URL,
+        NOAA20_VIIRS_S3_BUCKET_URL,
+        ingest_satellite_swath_cases,
+    )
+
     assert "satellite-swath" in run_wave1_e1.DEFAULT_REGIMES
     assert run_wave1_e1.DEFAULT_MRMS_TARGET_EVENTS >= 420
     assert run_wave1_e1.DEFAULT_MUR_SST_TARGET_DAYS >= 72
+
+    g16_bytes = _write_fixture_goes_nc(
+        tmp_path / "g16.nc",
+        subsat_lon=-75.0,
+        lon_bounds=(-91.0, -73.0),
+        lat_bounds=(28.0, 43.5),
+        nx=64,
+        ny=64,
+    ).read_bytes()
+    g18_bytes = _write_fixture_goes_nc(
+        tmp_path / "g18.nc",
+        subsat_lon=-137.0,
+        lon_bounds=(-125.5, -120.5),
+        lat_bounds=(38.0, 41.0),
+        nx=64,
+        ny=64,
+    ).read_bytes()
+    sdr_p, geo_p = _write_fixture_viirs_pair(
+        tmp_path / "svi05.h5",
+        tmp_path / "gitco.h5",
+        lon_bounds=(-90.5, -89.0),
+        lat_bounds=(28.5, 30.0),
+        n_along=64,
+        n_across=64,
+    )
+    sdr_bytes, geo_bytes = sdr_p.read_bytes(), geo_p.read_bytes()
+
+    def _xml(keys: list[str]) -> bytes:
+        items = "".join(f"<Contents><Key>{k}</Key></Contents>" for k in keys)
+        return (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">'
+            f"{items}</ListBucketResult>"
+        ).encode()
+
+    def fake_opener(url: str) -> bytes:
+        if "list-type=2" in url:
+            if GOES16_S3_BUCKET_URL in url:
+                return _xml(["ABI-L2-CMIPC/2024/167/18/OR_ABI-L2-CMIPC-M6C13_G16_test.nc"])
+            if GOES18_S3_BUCKET_URL in url:
+                return _xml(["ABI-L2-CMIPC/2024/167/18/OR_ABI-L2-CMIPC-M6C13_G18_test.nc"])
+            if NOAA20_VIIRS_S3_BUCKET_URL in url and "VIIRS-I5-SDR" in url:
+                return _xml(
+                    ["VIIRS-I5-SDR/2024/06/15/SVI05_j01_d20240615_t1830000_e1831250_b34000_ops.h5"]
+                )
+            if NOAA20_VIIRS_S3_BUCKET_URL in url and "VIIRS-IMG-GEO-TC" in url:
+                return _xml(
+                    [
+                        "VIIRS-IMG-GEO-TC/2024/06/15/"
+                        "GITCO_j01_d20240615_t1830000_e1831250_b34000_ops.h5"
+                    ]
+                )
+            return _xml([])
+        if GOES16_S3_BUCKET_URL in url:
+            return g16_bytes
+        if GOES18_S3_BUCKET_URL in url:
+            return g18_bytes
+        if "SVI05" in url:
+            return sdr_bytes
+        return geo_bytes
+
+    def _offline_ingest(guard, cache_dir, **kwargs):
+        kwargs["opener"] = fake_opener
+        kwargs["fine_size"] = 64
+        kwargs["coarse_size"] = 32
+        kwargs["viirs_stride"] = 1
+        kwargs["operations"] = ("coarsening-f2",)
+        return ingest_satellite_swath_cases(guard, cache_dir, **kwargs)
+
+    monkeypatch.setattr(run_wave1_e1, "ingest_satellite_swath_cases", _offline_ingest)
+
     out_dir = tmp_path / "satellite-swath"
     rc = run_wave1_e1.main(
         [
@@ -194,15 +283,21 @@ def test_satellite_swath_cli_smoke_skip_upload_and_prefreeze_defaults(tmp_path: 
             "satellite-swath",
             "--out-dir",
             str(out_dir),
-            "--n-satellite-cases",
-            "12",
+            "--cache-dir",
+            str(tmp_path / "cache"),
+            "--goes16-months",
+            "2",
+            "--goes18-months",
+            "2",
+            "--viirs-months",
+            "2",
             "--skip-upload",
         ]
     )
     assert rc == 0
     summary = json.loads((out_dir / "e1_run_summary.json").read_text())
     assert summary["regime"] == "satellite-swath"
-    assert summary["cases_written"] == 12
+    assert summary["cases_written"] > 0
     assert summary["total_objects"] < 500
     assert (out_dir / "manifest.json").is_file()
     assert (out_dir / "split_assignments.csv").is_file()

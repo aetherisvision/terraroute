@@ -451,3 +451,61 @@ def test_bdd_offline_eda_audit_pipeline_generates_summary_figures_and_html(
     assert "https://console.cloud.google.com/storage/browser/av-terraroute-wave1-data" in html_text
     assert "https://github.com/aetherisvision/terraroute/blob/main/" in html_text
     assert "<svg" in html_text
+
+
+def test_regression_satellite_metadata_badge_formats_numeric_viirs_vza_and_stretch() -> None:
+    """Regression: VIIRS metadata badge displays real numeric VZA and stretch, never n/a."""
+    viirs_badge = eda_mod.format_satellite_metadata_badge(
+        {
+            "sensor_family": "swath",
+            "satellite": "viirs",
+            "vza_mean_deg": "32.456",
+            "max_widening_ratio": "2.184",
+        }
+    )
+    assert "n/a" not in viirs_badge.lower()
+    assert "32.5°" in viirs_badge
+    assert "2.18x" in viirs_badge
+
+    goes_badge = eda_mod.format_satellite_metadata_badge(
+        {
+            "sensor_family": "geos",
+            "satellite": "goes16",
+            "vza_mean_deg": "44.12",
+            "limb_area_stretch_max": "1.64",
+        }
+    )
+    assert "n/a" not in goes_badge.lower()
+    assert "44.1°" in goes_badge
+    assert "1.64x" in goes_badge
+
+
+def test_regression_coastal_preference_in_representative_selector() -> None:
+    """Regression: satellite-swath selector prefers coastal dev regions over inland ones."""
+    event_index = {
+        "sat-inland": {
+            "family": "fam-1",
+            "is_active": 1,
+            "std_coarse": 15.0,
+            "region": "wave1-dev-central-rockies",
+            "sensor_family": "swath",
+        },
+        "sat-coastal": {
+            "family": "fam-2",
+            "is_active": 1,
+            "std_coarse": 10.0,
+            "region": "wave1-dev-sst-northern-gulf",
+            "sensor_family": "swath",
+        },
+    }
+    pairs_index = {k: {"shard": "shard-00000.nc", "group": k} for k in event_index}
+    split_map = {"sat-inland": "train", "sat-coastal": "train"}
+    chosen = eda_mod.select_representative_dev_config(
+        pairs_index,
+        event_index,
+        split_map,
+        sensor_filter="swath",
+        prefer_regions=("wave1-dev-sst-northern-gulf", "wave1-dev-sst-mid-atlantic-bight"),
+    )
+    assert chosen == "sat-coastal"
+
