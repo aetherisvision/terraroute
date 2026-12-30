@@ -509,3 +509,37 @@ def test_regression_coastal_preference_in_representative_selector() -> None:
     )
     assert chosen == "sat-coastal"
 
+
+def test_select_colocated_satellite_pair_matches_region_and_hour() -> None:
+    """GOES and VIIRS comparison panels must pair on the same coastal window and timestamp."""
+    event_index = {
+        "sat-goes16-sst-northern-gulf-20220815T18-coarsening-f2": {
+            "region": "wave1-dev-sst-northern-gulf",
+            "sensor_family": "geos",
+            "std_coarse": 25.0,
+        },
+        "sat-goes16-sst-northern-gulf-20221015T18-coarsening-f2": {
+            "region": "wave1-dev-sst-northern-gulf",
+            "sensor_family": "geos",
+            "std_coarse": 12.0,
+        },
+        "sat-viirs-sst-northern-gulf-20221015T18-coarsening-f2": {
+            "region": "wave1-dev-sst-northern-gulf",
+            "sensor_family": "swath",
+            "std_coarse": 11.0,
+        },
+        "sat-viirs-sst-mid-atlantic-bight-20240515T18-coarsening-f2": {
+            "region": "wave1-dev-sst-mid-atlantic-bight",
+            "sensor_family": "swath",
+            "std_coarse": 30.0,
+        },
+    }
+    pairs_index = {k: {"shard": "shard-00000.nc", "group": k} for k in event_index}
+    split_map = {k: "train" for k in event_index}
+    goes_cid, viirs_cid = eda_mod.select_colocated_satellite_pair(
+        pairs_index, event_index, split_map
+    )
+    assert goes_cid == "sat-goes16-sst-northern-gulf-20221015T18-coarsening-f2"
+    assert viirs_cid == "sat-viirs-sst-northern-gulf-20221015T18-coarsening-f2"
+
+

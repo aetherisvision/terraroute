@@ -1,7 +1,7 @@
 {
   "anti_leakage_policy": "train_and_validation_only_test_split_strictly_refused",
   "gcs_bucket": "gs://av-terraroute-wave1-data",
-  "generated_at_central": "December 30, 2026 at 10:46 AM CST",
+  "generated_at_central": "December 30, 2026 at 11:37 AM CST",
   "holdout_manifest_sha256": "007924780b77b0775e42e2753e6877d2e14b91186b853878ba8564c4fce5904f",
   "regimes": {
     "hrrr": {
@@ -193,24 +193,24 @@
     "satellite-swath": {
       "coarse_stats": {
         "finite_fraction": 1.0,
-        "max": 303.9077298864722,
-        "mean": 268.4159282429132,
-        "median": 283.68958757817745,
-        "min": 214.92332240194082,
+        "max": 287.9298666641116,
+        "mean": 254.03038640825707,
+        "median": 254.80652713775635,
+        "min": 215.35349564254284,
         "nan_mask_fraction": 0.0,
-        "p05": 218.61052160710096,
-        "p95": 297.455131277442
+        "p05": 229.54921258240938,
+        "p95": 277.5442555695772
       },
       "dst_crs": "EPSG:4326",
       "fine_truth_stats": {
         "finite_fraction": 1.0,
-        "max": 303.40072640859216,
-        "mean": 268.41591050587647,
-        "median": 283.87394753843546,
-        "min": 214.92332240194082,
+        "max": 287.9298666641116,
+        "mean": 254.03038225780494,
+        "median": 254.85270976644983,
+        "min": 215.35349564254284,
         "nan_mask_fraction": 0.0,
-        "p05": 218.73342483171214,
-        "p95": 297.41296040292787
+        "p05": 229.66444636649305,
+        "p95": 277.2101378157005
       },
       "k_g_ge_30": true,
       "orientation": {
@@ -224,8 +224,8 @@
         "source_lat_monotonic": "ascending",
         "source_north_up_verified": true
       },
-      "sample_config_id": "sat-goes16-sst-northern-gulf-20220815T18-coarsening-f2",
-      "sample_identity_url": "https://noaa-goes16.s3.amazonaws.com/ABI-L2-CMIPC/2022/227/18/OR_ABI-L2-CMIPC-M6C13_G16_s20222271801173_e20222271803557_c20222271804027.nc",
+      "sample_config_id": "sat-goes16-sst-northern-gulf-20240915T18-coarsening-f2",
+      "sample_identity_url": "https://noaa-goes16.s3.amazonaws.com/ABI-L2-CMIPC/2024/259/18/OR_ABI-L2-CMIPC-M6C13_G16_s20242591801174_e20242591803559_c20242591804077.nc",
       "semantics": "smooth_intensive",
       "sha256": {
         "estate_manifest": "156e011344386afc3c8face183d30988337cdbf0c6b0931b61d38df59fed7e0a",
