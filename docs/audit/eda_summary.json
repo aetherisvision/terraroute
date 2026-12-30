@@ -1,7 +1,7 @@
 {
   "anti_leakage_policy": "train_and_validation_only_test_split_strictly_refused",
   "gcs_bucket": "gs://av-terraroute-wave1-data",
-  "generated_at_central": "December 29, 2026 at 10:23 PM CST",
+  "generated_at_central": "December 30, 2026 at 10:46 AM CST",
   "holdout_manifest_sha256": "007924780b77b0775e42e2753e6877d2e14b91186b853878ba8564c4fce5904f",
   "regimes": {
     "hrrr": {
@@ -193,63 +193,63 @@
     "satellite-swath": {
       "coarse_stats": {
         "finite_fraction": 1.0,
-        "max": 308.81450589276204,
-        "mean": 278.2720477895382,
-        "median": 278.7210596245754,
-        "min": 251.37946075312752,
+        "max": 303.9077298864722,
+        "mean": 268.4159282429132,
+        "median": 283.68958757817745,
+        "min": 214.92332240194082,
         "nan_mask_fraction": 0.0,
-        "p05": 264.6171164974578,
-        "p95": 293.3901592879285
+        "p05": 218.61052160710096,
+        "p95": 297.455131277442
       },
       "dst_crs": "EPSG:4326",
       "fine_truth_stats": {
         "finite_fraction": 1.0,
-        "max": 303.1036755611997,
-        "mean": 278.3275369661792,
-        "median": 278.01021409568904,
-        "min": 256.19340289377124,
+        "max": 303.40072640859216,
+        "mean": 268.41591050587647,
+        "median": 283.87394753843546,
+        "min": 214.92332240194082,
         "nan_mask_fraction": 0.0,
-        "p05": 265.52536721017225,
-        "p95": 294.0520977682066
+        "p05": 218.73342483171214,
+        "p95": 297.41296040292787
       },
       "k_g_ge_30": true,
       "orientation": {
-        "lat_max": 18.664748386597573,
-        "lat_min": 11.131561566301468,
+        "lat_max": 29.98828125,
+        "lat_min": 28.51171875,
         "lat_monotonic": "ascending",
         "lon_convention": "[-180, 180]",
-        "lon_max": -69.49404883074523,
-        "lon_min": -80.50595116925477,
+        "lon_max": -89.01171875,
+        "lon_min": -90.48828125,
         "north_up_verified": true,
         "source_lat_monotonic": "ascending",
         "source_north_up_verified": true
       },
-      "sample_config_id": "sat-goes19-low_vza-coarsening-f2-0024",
-      "sample_identity_url": "terraroute-satellite-swath/a51f215bcc64a7134d7dc0071f124417226a3d33737f12aa686c49c28f0c2003",
+      "sample_config_id": "sat-goes16-sst-northern-gulf-20220815T18-coarsening-f2",
+      "sample_identity_url": "https://noaa-goes16.s3.amazonaws.com/ABI-L2-CMIPC/2022/227/18/OR_ABI-L2-CMIPC-M6C13_G16_s20222271801173_e20222271803557_c20222271804027.nc",
       "semantics": "smooth_intensive",
       "sha256": {
-        "estate_manifest": "6eb959fcf5bb0d64079a572deb320a3a983616f772d774f1a125146807ea62e9",
-        "gbdt_model": "67a99db008417823dae0d90573fb2b76380515dccdf009750970ac96c516df2c",
-        "h4_envelope": "9008d61460f63e98ce94ab17c08d014d84b99ef08056f2c826ec236639845cb9"
+        "estate_manifest": "156e011344386afc3c8face183d30988337cdbf0c6b0931b61d38df59fed7e0a",
+        "gbdt_model": "388247bdc4202ae284b68099027fa899528f357b04043b004d58f451efd658ea",
+        "h4_envelope": "6547a7c0382a5838775501b895c6bc80423e86ab2284866e9139f45ca176d923"
       },
       "split_source": "split_assignments.csv",
       "src_crs": "+proj=geos +h=35786023.0 +lon_0=-75.0 +sweep=x +a=6378137.0 +b=6356752.31414 +units=m +no_defs",
-      "test_count_only": 40,
-      "train_families": 128,
-      "train_rows": 384,
+      "test_count_only": 0,
+      "train_families": 156,
+      "train_rows": 936,
       "units": "K",
-      "validation_families": 44,
+      "validation_families": 51,
       "validation_metrics": {
         "gbdt_feasible_rate": 1.0,
-        "gbdt_mean_nrmse": 0.9787077016282493,
-        "gbdt_mean_regret": 0.006130608748996042,
-        "gbdt_zero_regret_rate": 0.6136363636363636,
-        "n_val_configs": 44,
-        "physics_mean_nrmse": 0.9844276730563163,
-        "physics_mean_regret": 0.01185058017706317,
-        "physics_zero_regret_rate": 0.6818181818181818
+        "gbdt_mean_nrmse": 0.07726436143193412,
+        "gbdt_mean_regret": 0.0003343163687436658,
+        "gbdt_zero_regret_rate": 0.6764705882352942,
+        "n_val_configs": 102,
+        "physics_mean_nrmse": 0.07703841660896954,
+        "physics_mean_regret": 0.0001083715457790892,
+        "physics_zero_regret_rate": 0.49019607843137253
       },
-      "validation_rows": 132,
+      "validation_rows": 306,
       "variable": "abi_bt_ir"
     },
     "stage4": {
