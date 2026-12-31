@@ -204,11 +204,23 @@ def _estate_hashes(doc: preregistration.Wave1Preregistration) -> dict[str, str]:
     return {pin.estate: pin.sha256 for pin in doc.estates}
 
 
-def test_study1_frozen_preregistration_is_untouched_and_wave1_not_prematurely_frozen() -> None:
+def test_study1_frozen_preregistration_is_untouched_and_wave1_frozen_verifies() -> None:
     study1 = preregistration.load_frozen(PREREG)
     assert study1.schema_version == preregistration.SCHEMA
-    assert not (PREREG / preregistration.WAVE1_FILE_NAME).exists()
-    assert not (PREREG / preregistration.WAVE1_HASH_NAME).exists()
+    assert (PREREG / preregistration.WAVE1_FILE_NAME).exists()
+    assert (PREREG / preregistration.WAVE1_HASH_NAME).exists()
+    wave1 = preregistration.load_frozen_wave1_preregistration(PREREG)
+    assert wave1.schema_version == preregistration.WAVE1_SCHEMA
+    assert wave1.validation_gate.stage == "E4b"
+    assert wave1.validation_gate.validation_status == "completed"
+    assert {pin.estate for pin in wave1.estates} == {
+        "hrrr",
+        "stage4",
+        "mrms",
+        "mur_sst",
+        "satellite_swath",
+        "tier_a_v2",
+    }
 
 
 def test_e0_template_is_unfreezable_until_post_validation_e4b() -> None:
