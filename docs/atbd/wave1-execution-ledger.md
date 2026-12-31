@@ -32,8 +32,9 @@ Three operational archive adaptations were verified against live 2020–2025 fed
 |---|---|---|---|---|---|
 | `hrrr` | `240 / 240` (`0` skipped) | `2,880` (`2,226` / `654`) | `50` | `76095244db020807c2a7416ec8429beffa820a523fa098281a249e006876bc20` | Complete |
 | `stage4` | `211 / 240` (`29` pre-GRIB2 skipped) | `1,266` (`779` / `487`) | `25` | `0ad7ee346441ebfd3d54fc20d7feb0ef18c55d24cb077cddbf4e119070b94a6a` | Complete |
-| `mrms` | `193 / 240` (`47` archive gaps) | `1,158` (`316` / `842`) | `24` | `a667b83d64e57fd50c3fc98f6bd62ff142bdaaab1228a84d2332569d13ee0a51` | Complete |
-| `mur-sst` | `180 / 180` (`0` skipped) | `720` (`3` coastal windows × `60` days) | `29` | `70143ee1c6cf422cb46802506d54fd47302eb54af1002a4d25c56fbe65dea906` | Complete |
+| `mrms` | `420` stratified target events | Expanded `K_g >= 30` (`60` val families) | Sharded (`< 500`) | `80983e10e4d466d2531de51fc9ba84ae840179ef2db7c035270f639ec4a092ba` | Complete |
+| `mur-sst` | `144` days × `3` coastal windows | Expanded `K_g >= 30` (`44` val families) | Sharded (`< 500`) | `8e182d0fa03f5ca52b1a6d0dfecadddf86abd6e1a6d349c31a025f1d7509ef41` | Complete |
+| `satellite-swath` | `520` real GOES-16/18 (`498`) + VIIRS (`22`) | `520` (`51` val / `53` cal families) | `23` | `156e011344386afc3c8face183d30988337cdbf0c6b0931b61d38df59fed7e0a` | Complete |
 | `tier-a-v2` | `20,160` stratified analytic cases | `20,160` (`60,480` label rows) | `164` (`2` label shards + `158` pair shards) | `b41b84fa6b69d22c1a31d04ee3935f69fb2b488473a234fe6005b3c2801f841d` | Complete |
 
 ### 2.2 Pre-Freeze Estate Expansion (Calibration Family Floor & Satellite Regime)
@@ -60,10 +61,18 @@ Stage E2–E4a is executed by `scripts/run_wave1_e2_train.py::train_and_validate
 | Regime | Train / Val Rows (Families) | Val Configs (`H1`) | Feasibility | Zero-Regret Rate (GBDT vs. Physics) | Mean Regret (GBDT vs. Physics) | Mean `NRMSE` (GBDT vs. Physics) | Recommended E4b `NRMSE` Tolerances |
 |---|---|---|---|---|---|---|---|
 | `hrrr` | `4,862 / 1,768` (`143 / 52`) | `572` | `100.0%` | `90.9%` vs. `77.3%` | `0.000277` vs. `0.04329` (`156x` lower) | `0.0606` vs. `0.1036` (`-41.5%`) | `[0.024, 0.20, 0.34]` |
-| `mur-sst` | `960 / 432` (`16 / 6`) | `144` | `100.0%` | `99.3%` vs. `50.0%` | `0.0000317` vs. `0.00757` (`239x` lower) | `0.0206` vs. `0.0281` (`-26.8%`) | `[0.0099, 0.032, 0.075]` |
+| `mur-sst` | `3,168 / 1,056` (`132 / 44`) | `352` | `100.0%` | `100.0%` vs. `50.0%` | `0.0` vs. `0.00851` | `0.0229` vs. `0.0314` (`-27.1%`) | `[0.015, 0.039, 0.08]` |
 | `stage4` | `2,091 / 731` (`93 / 33`) | `215` | `100.0%` | `100.0%` vs. `100.0%` | `0.0` vs. `0.0` | `0.0765` vs. `0.0765` | `[0.0048, 0.21, 0.39]` |
-| `mrms` | `1,870 / 510` (`88 / 23`) | `150` | `100.0%` | `100.0%` vs. `100.0%` | `0.0` vs. `0.0` | `0.0430` vs. `0.0430` | `[0.05, 0.15, 0.30]` |
+| `mrms` | `3,570 / 1,292` (`153 / 60`) | `380` | `100.0%` | `100.0%` vs. `100.0%` | `0.0` vs. `0.0` | `0.0320` vs. `0.0320` | `[0.05, 0.15, 0.30]` |
+| `satellite-swath` | `936 / 306` (`156 / 51`) | `102` | `100.0%` | `67.6%` vs. `49.0%` | `0.000334` vs. `0.000108` | `0.0773` vs. `0.0770` | `[0.018, 0.12, 0.19]` |
 | `tier-a-v2` | `36,276 / 11,871` (`12,092 / 3,957`) | `3,957` | `100.0%` | `87.9%` vs. `65.8%` | `0.000899` vs. `0.07600` (`85x` lower) | `0.2412` vs. `0.3163` (`-23.7%`) | `[0.28, 0.44, 0.63]` |
+
+### 3.2 Stage E4b Preregistration Lock (Frozen 2026-12-31)
+
+- **Frozen artifact:** `data/preregistration/wave1_aies_preregistration.json` (`data/preregistration/wave1_aies_preregistration.json.sha256`)
+- **Preregistration SHA-256:** `afce4fcb03f38c6f5dbfec17fa3cfa73eb3cc83e97a2a970d1d2381357b93ef5`
+- **Validation summary SHA-256:** `be12e871ae201c226da5b4e329da3b0c05421f14c18adfe5c735e84b29f20628`
+- **Stage E0 Holdout SHA-256:** `007924780b77b0775e42e2753e6877d2e14b91186b853878ba8564c4fce5904f` (verified untouched prior to Stage E5).
 
 ---
 
