@@ -51,6 +51,16 @@ flowchart TD
 
 ---
 
+## 3a. Stage E5 Held-Out Confirmatory Estate Ingestion
+
+`scripts/run_wave1_e5_ingest_holdout.py` ingests and stages the 2026 held-out confirmatory estates (`tier-a-v2`, `hrrr`, `stage4`, `mrms`, `mur-sst`, and `satellite-swath` with 2026 GOES-19/GOES-18 ABI + NOAA-20 VIIRS) strictly *after* Stage E4b preregistration freezes:
+
+1. **Fail-Closed Preregistration Gate (`scripts/run_wave1_e5_ingest_holdout.py::verify_preregistration_lock`):** Verifies `data/preregistration/wave1_aies_preregistration.json`, its `.sha256` sidecar, the caller's `--preregistration-sha256` pin, and the Stage E0 holdout link before performing any network fetch or file write.
+2. **Held-Out Mirror Guard (`scripts/run_wave1_e5_ingest_holdout.py::Wave1ConfirmatoryGuard`):** Permits only registered `held_out_regions` ($\ge 400\text{ km}$ from every development block), only 2026 UTC timestamps, and `tier_a_v2_ranges` extrapolation draws (plus disjoint `tiera-v2-held-*` in-range seeds).
+3. **Confirmatory Split & Upload (`scripts/run_wave1_e5_ingest_holdout.py::write_confirmatory_sharded_estate`):** Stamps `manifest.json["confirmatory"]["preregistration_sha256"]`, writes `split_assignments.csv` with `split = "test"` for every config after asserting 100% family disjointness from development, enforces `< 500` objects, and uploads to `gs://av-terraroute-wave1-data/estates/wave1-confirmatory/<regime>/` using a fresh GCE metadata OAuth2 token.
+
+---
+
 ## 4. Automated Verification Witnesses
 
 | Invariant | Witness in `tests/` |
@@ -60,3 +70,5 @@ flowchart TD
 | Stage E5 fail-closed preregistration SHA-256 mismatch before opening `test` rows | `tests/test_run_wave1_e5_confirmatory.py::test_bdd_fail_closed_preregistration_sha256_mismatch_before_opening_test_rows` |
 | Full offline synthetic Stage E5 confirmatory run (`H1`–`H4`, `H6a`, 5-rung ladder, strata) | `tests/test_run_wave1_e5_confirmatory.py::test_bdd_full_offline_end_to_end_stage_e5_confirmatory_run` |
 | Fresh GCE metadata OAuth2 token fetched right before `ifGenerationMatch=0` GCS upload | `tests/test_run_wave1_e5_confirmatory.py::test_fresh_metadata_oauth2_token_fetched_immediately_before_gcs_upload` |
+| Stage E5 held-out ingest fail-closed preregistration lock & zero development overlap | `tests/test_run_wave1_e5_ingest_holdout.py::test_bdd_fail_closed_preregistration_sha256_mismatch_before_any_fetch_or_write` |
+| Offline `tier-a-v2` held-out ingest round-trip into `load_ladder_frame(..., splits=("test",))` | `tests/test_run_wave1_e5_ingest_holdout.py::test_bdd_tier_a_v2_holdout_round_trips_into_load_ladder_frame_test_split` |
