@@ -87,6 +87,31 @@ OMNI_GRIDDER_OUTPUT_FORMATS: tuple[OgOutputFormat, ...] = (
     "cog",
 )
 
+OgGridKind = Literal[
+    "rectilinear",
+    "curvilinear",
+    "projected",
+    "swath",
+    "healpix",
+    "unstructured",
+    "point_list",
+]
+OMNI_GRIDDER_GRID_KINDS: tuple[OgGridKind, ...] = (
+    "rectilinear",
+    "curvilinear",
+    "projected",
+    "swath",
+    "healpix",
+    "unstructured",
+    "point_list",
+)
+
+OgHealpixOrdering = Literal["RING", "NESTED"]
+_HEALPIX_CONSERVATIVE_METHODS: frozenset[str] = frozenset({"ud_grade", "healpix_conservative"})
+_HEALPIX_MONOTONE_METHODS: frozenset[str] = frozenset(
+    {"ud_grade", "healpix_conservative", "bilinear_healpix"}
+)
+
 TERRAROUTE_TO_OG_METHOD: Mapping[str, OgMethod] = MappingProxyType(
     {
         "nearest": "nearest",
@@ -206,6 +231,11 @@ class AdvisorDecision(BaseModel):
         vector_frame: Optional vector reference frame (``"grid_relative"`` or ``"earth_relative"``).
         allow_ood_override: Explicit caller opt-in to override an H4 out-of-envelope veto.
         ood_override_reason: Required audit justification when ``allow_ood_override=True``.
+        src_grid_kind: Optional source grid topology (e.g. ``"healpix"``, ``"rectilinear"``).
+        dst_grid_kind: Optional destination grid topology (e.g. ``"healpix"``, ``"rectilinear"``).
+        healpix_nside: Optional HEALPix ``nside`` (power of two ``>= 1``) when a HEALPix
+            grid is involved.
+        healpix_ordering: Optional HEALPix ordering (``"RING"`` or ``"NESTED"``).
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -227,6 +257,10 @@ class AdvisorDecision(BaseModel):
     vector_frame: str | None = None
     allow_ood_override: bool = False
     ood_override_reason: str | None = None
+    src_grid_kind: OgGridKind | None = None
+    dst_grid_kind: OgGridKind | None = None
+    healpix_nside: int | None = None
+    healpix_ordering: OgHealpixOrdering | None = None
 
     @field_validator("src_crs", "dst_crs")
     @classmethod
@@ -283,6 +317,10 @@ class JointExecutionRequest(BaseModel):
     output_format: OgOutputFormat = "zarr3"
     src_crs: str = Field(min_length=1)
     dst_crs: str = Field(min_length=1)
+    src_grid_kind: OgGridKind | None = None
+    dst_grid_kind: OgGridKind | None = None
+    healpix_nside: int | None = None
+    healpix_ordering: OgHealpixOrdering | None = None
     sharding: RectShardingSpec | None = None
     env: dict[str, str]
     vector_rotation_applied: bool = False
@@ -301,6 +339,14 @@ class JointExecutionRequest(BaseModel):
             "src_crs": self.src_crs,
             "dst_crs": self.dst_crs,
         }
+        if self.src_grid_kind is not None:
+            params["src_grid_kind"] = self.src_grid_kind
+        if self.dst_grid_kind is not None:
+            params["dst_grid_kind"] = self.dst_grid_kind
+        if self.healpix_nside is not None:
+            params["healpix_nside"] = self.healpix_nside
+        if self.healpix_ordering is not None:
+            params["healpix_ordering"] = self.healpix_ordering
         if self.sharding is not None:
             params["sharding"] = self.sharding.to_og_dict()
         return params
@@ -428,7 +474,10 @@ def validate_physical_admissibility(decision: AdvisorDecision) -> None:
     method_lower = decision.method.strip().lower()
 
     if tr_class in ("flux_extensive", "cell_total"):
-        if method_lower not in CONSERVATIVE_METHODS:
+        if (
+            method_lower not in CONSERVATIVE_METHODS
+            and method_lower not in _HEALPIX_CONSERVATIVE_METHODS
+        ):
             raise JointContractError(
                 f"inadmissible-non-conservative-flux: method {decision.method!r} is not "
                 f"conservative and cannot be applied to {tr_class!r} variable "
@@ -441,7 +490,10 @@ def validate_physical_admissibility(decision: AdvisorDecision) -> None:
                 f"discrete and cannot be applied to categorical variable {decision.variable!r}"
             )
     elif tr_class == "bounded_fraction":
-        if method_lower not in MONOTONE_BOUNDED_METHODS:
+        if (
+            method_lower not in MONOTONE_BOUNDED_METHODS
+            and method_lower not in _HEALPIX_MONOTONE_METHODS
+        ):
             raise JointContractError(
                 f"inadmissible-non-monotone-bounded-fraction: method {decision.method!r} "
                 f"can overshoot [0, 1] bounds on bounded_fraction variable {decision.variable!r}"
@@ -454,6 +506,36 @@ def validate_physical_admissibility(decision: AdvisorDecision) -> None:
         )
 
 
+def _validate_healpix_grid_params(
+    src_grid_kind: OgGridKind | None,
+    dst_grid_kind: OgGridKind | None,
+    healpix_nside: int | None,
+    healpix_ordering: OgHealpixOrdering | None,
+    sharding: RectShardingSpec | None,
+) -> None:
+    """Fail closed on invalid HEALPix grid metadata or incompatible rectangular sharding."""
+    if healpix_nside is not None:
+        if (
+            isinstance(healpix_nside, bool)
+            or not isinstance(healpix_nside, int)
+            or healpix_nside < 1
+            or (healpix_nside & (healpix_nside - 1)) != 0
+        ):
+            raise JointContractError(
+                f"invalid-healpix-nside: healpix_nside must be a positive power of two, "
+                f"got {healpix_nside!r}"
+            )
+    if healpix_ordering is not None and healpix_ordering not in ("RING", "NESTED"):
+        raise JointContractError(
+            f"invalid-healpix-ordering: expected 'RING' or 'NESTED', got {healpix_ordering!r}"
+        )
+    if sharding is not None and (src_grid_kind == "healpix" or dst_grid_kind == "healpix"):
+        raise JointContractError(
+            "shard-grid-kind-unsupported: omni-gridder rectangular sharding cannot be "
+            "applied to HEALPix grids"
+        )
+
+
 def translate_advisor_decision_to_og_request(
     decision: AdvisorDecision,
     *,
@@ -461,11 +543,15 @@ def translate_advisor_decision_to_og_request(
     sharding: RectShardingSpec | None = None,
     job_id: str | None = None,
     extra_env: Mapping[str, str] | None = None,
+    src_grid_kind: OgGridKind | None = None,
+    dst_grid_kind: OgGridKind | None = None,
+    healpix_nside: int | None = None,
+    healpix_ordering: OgHealpixOrdering | None = None,
 ) -> JointExecutionRequest:
     """Translate a TerraRoute advisor decision into a validated ``omni-gridder`` request.
 
     Args:
-        decision: Pre-execution Wave-1 advisor decision.
+        decision: Pre-execution Wave-1/Wave-2 advisor decision.
         output_format: Target ``omni-gridder`` output format (defaults to ``"zarr3"``).
         sharding: Optional ``RectShardingSpec`` matching ``omni-gridder``'s
             ``RectShardingRequest`` schema.
@@ -473,17 +559,36 @@ def translate_advisor_decision_to_og_request(
             ``f"tr-{decision.regime}-{decision.config_id}"``.
         extra_env: Optional additional environment variables; must not override
             ``OG_NETCDF_HDF5_BACKEND`` away from ``"rust"``.
+        src_grid_kind: Optional source grid topology override (e.g. ``"healpix"``).
+        dst_grid_kind: Optional destination grid topology override (e.g. ``"healpix"``).
+        healpix_nside: Optional HEALPix ``nside`` override (must be a power of two ``>= 1``).
+        healpix_ordering: Optional HEALPix ordering override (``"RING"`` or ``"NESTED"``).
 
     Returns:
         Frozen, schema-validated :class:`JointExecutionRequest` with SHA-256 provenance.
 
     Raises:
         JointContractError: On physical inadmissibility, OOD veto, unsupported method,
-            unsupported sharding shape, or HDF5 backend pin violation.
+            invalid HEALPix metadata, unsupported sharding shape, or HDF5 backend pin
+            violation.
     """
     validate_physical_admissibility(decision)
     og_method = map_terraroute_method_to_og(decision.method)
     tr_class, og_qclass = map_semantics_to_og_quantity_class(decision.semantics)
+
+    resolved_src_kind = src_grid_kind if src_grid_kind is not None else decision.src_grid_kind
+    resolved_dst_kind = dst_grid_kind if dst_grid_kind is not None else decision.dst_grid_kind
+    resolved_nside = healpix_nside if healpix_nside is not None else decision.healpix_nside
+    resolved_ordering = (
+        healpix_ordering if healpix_ordering is not None else decision.healpix_ordering
+    )
+    _validate_healpix_grid_params(
+        resolved_src_kind,
+        resolved_dst_kind,
+        resolved_nside,
+        resolved_ordering,
+        sharding,
+    )
 
     if sharding is not None:
         if og_method not in OMNI_GRIDDER_SHARDABLE_METHODS:
@@ -540,6 +645,14 @@ def translate_advisor_decision_to_og_request(
         ],
         "cqr_upper": decision.cqr_upper,
     }
+    if resolved_src_kind is not None:
+        provenance_body["src_grid_kind"] = resolved_src_kind
+    if resolved_dst_kind is not None:
+        provenance_body["dst_grid_kind"] = resolved_dst_kind
+    if resolved_nside is not None:
+        provenance_body["healpix_nside"] = resolved_nside
+    if resolved_ordering is not None:
+        provenance_body["healpix_ordering"] = resolved_ordering
     digest = _canonical_sha256(provenance_body)
 
     return JointExecutionRequest(
@@ -555,6 +668,10 @@ def translate_advisor_decision_to_og_request(
         output_format=output_format,
         src_crs=decision.src_crs,
         dst_crs=decision.dst_crs,
+        src_grid_kind=resolved_src_kind,
+        dst_grid_kind=resolved_dst_kind,
+        healpix_nside=resolved_nside,
+        healpix_ordering=resolved_ordering,
         sharding=sharding,
         env=dict(sorted(env.items())),
         vector_rotation_applied=vector_rotation_applied,
@@ -567,6 +684,32 @@ def translate_advisor_decision_to_og_request(
         ),
         cqr_upper=decision.cqr_upper,
         provenance_sha256=digest,
+    )
+
+
+def translate_advisor_decision_to_omni_gridder(
+    decision: AdvisorDecision,
+    *,
+    output_format: OgOutputFormat = "zarr3",
+    sharding: RectShardingSpec | None = None,
+    job_id: str | None = None,
+    extra_env: Mapping[str, str] | None = None,
+    src_grid_kind: OgGridKind | None = None,
+    dst_grid_kind: OgGridKind | None = None,
+    healpix_nside: int | None = None,
+    healpix_ordering: OgHealpixOrdering | None = None,
+) -> JointExecutionRequest:
+    """Alias for :func:`translate_advisor_decision_to_og_request` with explicit HEALPix support."""
+    return translate_advisor_decision_to_og_request(
+        decision,
+        output_format=output_format,
+        sharding=sharding,
+        job_id=job_id,
+        extra_env=extra_env,
+        src_grid_kind=src_grid_kind,
+        dst_grid_kind=dst_grid_kind,
+        healpix_nside=healpix_nside,
+        healpix_ordering=healpix_ordering,
     )
 
 
