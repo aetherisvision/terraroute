@@ -167,3 +167,44 @@ fields accordingly. Results are returned in
 - `src/terraroute/integrations/omni_gridder.py::translate_advisor_decision_to_og_request`
 - `tests/test_operators_healpix.py`
 - `tests/test_joint_omni_gridder_integration.py`
+- `tests/test_wave2_healpix_experiment.py`
+- `scripts/run_wave2_healpix_experiment.py`
+- `docs/audit/wave2_healpix_record.json`
+- `docs/audit/figures/eda_map_healpix.png`
+
+## 6. Wave 2A HEALPix Confirmatory Addendum
+
+The Wave 2A HEALPix confirmatory study (`scripts/run_wave2_healpix_experiment.py`)
+evaluates a 300-family pure-MIT/Apache spherical HEALPix estate across strictly
+disjoint family splits (`150` train, `50` validation, `40` calibration, `60`
+held-out confirmatory), spanning `nside_in in (8, 16, 32)` to
+`nside_out in (4, 8, 16)` (both coarsening and refinement, `NESTED` and `RING`),
+three physical classes (`smooth_intensive`, `flux_extensive`, `sharp_front`),
+and all four operator policies (`ud_grade`, `bilinear_healpix`,
+`healpix_conservative` with `densify_steps=1`, and `healpix_conservative` with
+`densify_steps=8`).
+
+A 3-seed scikit-learn `GradientBoostingRegressor` quantile ensemble
+(`q10, q50, q90`) is fit strictly on `train`, calibrated with one-sided Split
+CQR (`alpha = 0.10`, `0.85` floor) strictly on `calibration`, and exported as a
+zero-pickle SHA-256-verified `terraroute.advisor.v1` bundle
+(`src/terraroute/advisor_bundle.py::export_advisor_v1_bundle`,
+`src/terraroute/advisor_bundle.py::load_and_verify_advisor_v1_bundle`) with
+pure-NumPy reload parity `2.78e-17`.
+
+### Locked Confirmatory Results (`docs/audit/wave2_healpix_record.json`)
+
+- **Record SHA-256:** `cede0063f52afc25894b414e8ade565f0a3d599a478e00c236feb6052273cb9e`
+- **H1 Routing Gain (60 held-out families, 2,000-resample family-clustered block bootstrap):**
+  - Advisor mean NRMSE: `0.02503` (selecting `healpix_conservative_densified` on 45, `bilinear_healpix` on 14, and `ud_grade` on 1 family).
+  - vs. fixed `ud_grade` (`0.04256`): gain `+0.01753` (`+41.19%`, 95% CI `[0.00957, 0.02614]`, one-sided `p = 0.00050`).
+  - vs. fixed `bilinear_healpix` (`0.04065`): gain `+0.01562` (`+38.42%`, 95% CI `[0.00486, 0.02624]`, one-sided `p = 0.00300`).
+- **H2 Split CQR Empirical Coverage (`alpha = 0.10`, `0.85` floor):**
+  - Overall held-out empirical coverage: `0.9458` (95% CI `[0.8875, 0.9917]`, passes `0.85` floor; `flux_extensive = 0.8875`, `smooth_intensive = 0.9500`, `sharp_front = 1.0000`; verified bundle coverage `0.9458`).
+- **Polar-Cap Chordal vs. Boundary-Densified Area Defect:**
+  - `densify_steps=1` max area defect: `0.09952` (~`9.95%`, analytic `9.97%`).
+  - `densify_steps=8` max area defect: `0.00186` (`53.42x` reduction).
+- **Publication Figure:** `docs/audit/figures/eda_map_healpix.png`
+- **Locked GCS URIs:**
+  - Estate & verified advisor bundle: `gs://av-terraroute-wave1-data/estates/wave2-healpix/`
+  - Confirmatory record & checksum: `gs://av-terraroute-wave1-confirmatory/wave2-healpix/`

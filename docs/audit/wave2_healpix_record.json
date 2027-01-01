@@ -1,0 +1,113 @@
+{
+  "advisor_bundle": {
+    "confirmatory_in_envelope_frac": 0.9,
+    "manifest_sha256": "8296199aeae3f07045c72884cb97c03e0facc9357faaba15d166255716bdde88",
+    "model_name": "terraroute-wave2-healpix-v1",
+    "model_spec_sha256": "708b66a984401683faf89b6b017d5f1afef89085db2f20eb455a200c1441ecca",
+    "reload_max_abs_diff": 2.7755575615628914e-17,
+    "schema_version": "terraroute.advisor.v1"
+  },
+  "artifacts": {
+    "figure_relpath": "docs/audit/figures/eda_map_healpix.png",
+    "gcs_confirmatory_prefix": "gs://av-terraroute-wave1-confirmatory/wave2-healpix/",
+    "gcs_estate_prefix": "gs://av-terraroute-wave1-data/estates/wave2-healpix/",
+    "record_relpath": "data/confirmatory/wave2_healpix_record.json"
+  },
+  "elapsed_seconds": 19.867,
+  "generated_utc": "2027-01-01T04:54:58.726020+00:00",
+  "h1_routing_confirmatory": {
+    "advisor_mean_nrmse": 0.025030538413935852,
+    "advisor_operator_counts": {
+      "bilinear_healpix": 14,
+      "healpix_conservative_densified": 45,
+      "ud_grade": 1
+    },
+    "vs_fixed_bilinear_healpix": {
+      "baseline_mean_nrmse": 0.04064825000094037,
+      "ci95_high": 0.02623982388041571,
+      "ci95_low": 0.004863849957215853,
+      "mean_gain": 0.01561771158700453,
+      "n_families": 60,
+      "p_value": 0.0029985007496251873,
+      "rel_gain_pct": 38.421608769487555
+    },
+    "vs_fixed_ud_grade": {
+      "baseline_mean_nrmse": 0.042561403445819615,
+      "ci95_high": 0.02614021211852246,
+      "ci95_low": 0.009568524328331695,
+      "mean_gain": 0.01753086503188377,
+      "n_families": 60,
+      "p_value": 0.0004997501249375312,
+      "rel_gain_pct": 41.18958401877054
+    }
+  },
+  "h2_split_cqr_confirmatory": {
+    "bundle_cqr_upper_offset": 0.0035500796510879035,
+    "bundle_empirical_coverage": 0.9458333333333333,
+    "by_physical_class": {
+      "flux_extensive": 0.8875,
+      "sharp_front": 1.0,
+      "smooth_intensive": 0.95
+    },
+    "ci95_high": 0.9916666666666667,
+    "ci95_low": 0.8875,
+    "cqr_upper_offset": 0.0047001654003320376,
+    "empirical_coverage": 0.9458333333333333,
+    "floor": 0.85,
+    "passes_floor": true,
+    "target_nominal": 0.9
+  },
+  "license_isolation": {
+    "gpl_healpy_imported": false
+  },
+  "mode": "full",
+  "polar_chordal_defect": {
+    "analytic_4vertex_defect_frac": 0.09968368384289383,
+    "by_nside_and_steps": {
+      "nside_16": {
+        "S1": 0.099047,
+        "S16": 0.000465,
+        "S2": 0.028053,
+        "S4": 0.007327,
+        "S8": 0.001855
+      },
+      "nside_32": {
+        "S1": 0.099525,
+        "S16": 0.000467,
+        "S2": 0.028184,
+        "S4": 0.00736,
+        "S8": 0.001863
+      },
+      "nside_8": {
+        "S1": 0.097128,
+        "S16": 0.000457,
+        "S2": 0.027528,
+        "S4": 0.007192,
+        "S8": 0.001821
+      }
+    },
+    "chordal_densify_1_max_defect_frac": 0.09952453812865697,
+    "defect_reduction_factor": 53.41723625579194,
+    "densified_8_max_defect_frac": 0.001863154013661006,
+    "mean_conservation_defect_chordal": 0.0025918298058654446,
+    "mean_conservation_defect_densified": 0.002584177082207803
+  },
+  "schema_version": "terraroute.wave2.healpix.confirmatory.v1",
+  "splits": {
+    "counts": {
+      "calibration": 40,
+      "confirmatory": 60,
+      "total_families": 300,
+      "total_rows": 1200,
+      "train": 150,
+      "validation": 50
+    },
+    "disjoint_verified": true
+  },
+  "validation_summary": {
+    "mean_nrmse": 0.043998929410136695,
+    "n_families": 50,
+    "n_rows": 200,
+    "tau_high_train_q75": 0.09326408191614656
+  }
+}
