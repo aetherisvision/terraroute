@@ -169,7 +169,7 @@ fields accordingly. Results are returned in
 - `tests/test_joint_omni_gridder_integration.py`
 - `tests/test_wave2_healpix_experiment.py`
 - `scripts/run_wave2_healpix_experiment.py`
-- `data/confirmatory/wave2_healpix_record.json`
+- `docs/audit/wave2_healpix_record.json`
 - `docs/audit/figures/eda_map_healpix.png`
 
 ## 6. Wave 2A HEALPix Confirmatory Addendum
@@ -192,7 +192,7 @@ zero-pickle SHA-256-verified `terraroute.advisor.v1` bundle
 `src/terraroute/advisor_bundle.py::load_and_verify_advisor_v1_bundle`) with
 pure-NumPy reload parity `2.78e-17`.
 
-### Locked Confirmatory Results (`data/confirmatory/wave2_healpix_record.json`)
+### Locked Confirmatory Results (`docs/audit/wave2_healpix_record.json`)
 
 - **Record SHA-256:** `cede0063f52afc25894b414e8ade565f0a3d599a478e00c236feb6052273cb9e`
 - **H1 Routing Gain (60 held-out families, 2,000-resample family-clustered block bootstrap):**

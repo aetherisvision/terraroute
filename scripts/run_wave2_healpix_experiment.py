@@ -21,7 +21,7 @@ SHA-256-verified ``terraroute.advisor.v1`` zero-pickle bundle via
    map with Natural Earth coastlines (when present) alongside the polar-cap
    chordal defect curve and operator NRMSE comparison at
    ``docs/audit/figures/eda_map_healpix.png``.
-4. **Locked confirmatory record**: writes ``data/confirmatory/wave2_healpix_record.json``
+4. **Locked confirmatory record**: writes ``docs/audit/wave2_healpix_record.json``
    and its ``.sha256`` sidecar with strictly repository-relative paths.
 """
 
@@ -818,6 +818,8 @@ def generate_healpix_figure(
     estate_df: pd.DataFrame,
     conf_advisor_nrmse: float,
     figure_path: Path,
+    *,
+    smoke: bool = False,
 ) -> dict[str, Any]:
     """Render the publication-quality Wave 2A HEALPix Mollweide + Chordal Defect figure.
 
@@ -841,12 +843,12 @@ def generate_healpix_figure(
         Dictionary summarizing the chordal defect curve values plotted in Panel B.
     """
     figure_path.parent.mkdir(parents=True, exist_ok=True)
-    fig = plt.figure(figsize=(13.5, 9.2), dpi=FIGURE_DPI, facecolor="white")
+    fig = plt.figure(figsize=(13.5, 9.2), dpi=72 if smoke else FIGURE_DPI, facecolor="white")
     gs = fig.add_gridspec(2, 2, height_ratios=[1.25, 1.0], hspace=0.34, wspace=0.25)
 
-    # Panel A: Mollweide projection of HEALPix nside=16 storm + spherical harmonic field
+    # Panel A: Mollweide projection of HEALPix storm + spherical harmonic field
     ax_map = fig.add_subplot(gs[0, :], projection="mollweide")
-    nside_map = 16
+    nside_map = 8 if smoke else 16
     pix_map = np.arange(nside2npix(nside_map), dtype=np.int64)
     lon_deg, lat_deg = pix2ang(nside_map, pix_map, ordering="NESTED")
     rng_map = np.random.default_rng(2027055)
@@ -884,11 +886,12 @@ def generate_healpix_figure(
 
     # Panel B: Polar-cap chordal area defect curve across densify_steps
     ax_def = fig.add_subplot(gs[1, 0])
-    steps = (1, 2, 4, 8, 16)
+    steps = (1, 4, 8) if smoke else (1, 2, 4, 8, 16)
+    nsides_curve = (4, 8) if smoke else (8, 16, 32)
     curve_summary: dict[str, dict[str, float]] = {}
-    colors = {8: "#0284c7", 16: "#7c3aed", 32: "#0f766e"}
-    markers = {8: "o", 16: "s", 32: "^"}
-    for nside_val in (8, 16, 32):
+    colors = {4: "#0284c7", 8: "#0284c7", 16: "#7c3aed", 32: "#0f766e"}
+    markers = {4: "o", 8: "o", 16: "s", 32: "^"}
+    for nside_val in nsides_curve:
         exact_sr = cell_area_sr(nside_val)
         defects_pct: list[float] = []
         for s_val in steps:
@@ -1175,6 +1178,7 @@ def run_experiment(
         estate_df,
         conf_advisor_nrmse=float(np.mean(advisor_nrmse)),
         figure_path=figure_path,
+        smoke=smoke,
     )
 
     elapsed_sec = round(time.perf_counter() - t0, 3)
@@ -1291,7 +1295,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--record-path",
         type=Path,
-        default=REPO_ROOT / "data" / "confirmatory" / "wave2_healpix_record.json",
+        default=REPO_ROOT / "docs" / "audit" / "wave2_healpix_record.json",
         help="Output path for the locked confirmatory JSON record (plus .sha256 sidecar).",
     )
     parser.add_argument(
