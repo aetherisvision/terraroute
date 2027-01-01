@@ -879,8 +879,12 @@ def generate_healpix_figure(
         edgecolors="none",
         zorder=2,
     )
-    coastlines = _load_natural_earth_coastlines(
-        REPO_ROOT / "data" / "reference" / "ne_50m_coastline.geojson"
+    coastlines = (
+        []
+        if smoke
+        else _load_natural_earth_coastlines(
+            REPO_ROOT / "data" / "reference" / "ne_50m_coastline.geojson"
+        )
     )
     _plot_coastlines_mollweide(ax_map, coastlines)
     ax_map.grid(True, linestyle="--", linewidth=0.5, alpha=0.55, color="#475569")
