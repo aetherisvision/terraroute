@@ -105,6 +105,12 @@ TRANSITION_SCHEDULE: tuple[tuple[int, int], ...] = (
     (32, 4),
 )
 
+SMOKE_TRANSITION_SCHEDULE: tuple[tuple[int, int], ...] = (
+    (4, 8),
+    (8, 4),
+    (4, 2),
+)
+
 MODEL_FEATURE_COLUMNS: tuple[str, ...] = (
     "nside_in",
     "nside_out",
@@ -197,7 +203,9 @@ class _GeometryCache:
         return self._topo[key]
 
 
-def build_family_specs(counts: SplitCounts, *, base_seed: int = 20270000) -> list[FamilySpec]:
+def build_family_specs(
+    counts: SplitCounts, *, base_seed: int = 20270000, smoke: bool = False
+) -> list[FamilySpec]:
     """Construct strictly disjoint HEALPix family specifications for all four splits.
 
     Args:
@@ -216,10 +224,11 @@ def build_family_specs(counts: SplitCounts, *, base_seed: int = 20270000) -> lis
         ("calibration", counts.calibration),
         ("confirmatory", counts.confirmatory),
     )
+    schedule = SMOKE_TRANSITION_SCHEDULE if smoke else TRANSITION_SCHEDULE
     global_idx = 0
     for split_name, n_fam in split_plan:
         for local_idx in range(n_fam):
-            nside_in, nside_out = TRANSITION_SCHEDULE[local_idx % len(TRANSITION_SCHEDULE)]
+            nside_in, nside_out = schedule[local_idx % len(schedule)]
             physical_class = PHYSICAL_CLASSES[local_idx % len(PHYSICAL_CLASSES)]
             ordering = ORDERINGS[(local_idx // len(PHYSICAL_CLASSES)) % len(ORDERINGS)]
             specs.append(
@@ -1015,7 +1024,7 @@ def run_experiment(
     record_path.parent.mkdir(parents=True, exist_ok=True)
 
     counts = SMOKE_SPLIT_COUNTS if smoke else FULL_SPLIT_COUNTS
-    specs = build_family_specs(counts)
+    specs = build_family_specs(counts, smoke=smoke)
     logger.info(
         "Generating HEALPix spherical estate",
         extra={
